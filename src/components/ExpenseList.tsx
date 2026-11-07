@@ -1,0 +1,608 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState } from 'react';
+import { User } from 'firebase/auth';
+import { doc, deleteDoc, updateDoc } from 'firebase/firestore';
+import { Trash2, Pencil, Lock, Tag, UserCheck, CalendarDays, X, Check, AlertCircle } from 'lucide-react';
+import { CategoryName, Expense } from '../types.ts';
+import { formatFriendlyDate, formatINR, sanitizeText } from '../utils/formatters.ts';
+import { CATEGORY_COLORS, FIXED_ITEMS } from '../constants.ts';
+import { db, handleFirestoreError, OperationType } from '../firebase.ts';
+
+interface ExpenseListProps {
+  expenses: Expense[];
+  currentUser: User;
+  onToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
+  selectedDayFilter: string | null;
+  onClearDayFilter: () => void;
+  selectedCategoryFilter: CategoryName | null;
+  onClearCategoryFilter: () => void;
+}
+
+export const ExpenseList: React.FC<ExpenseListProps> = ({
+  expenses,
+  currentUser,
+  onToast,
+  selectedDayFilter,
+  onClearDayFilter,
+  selectedCategoryFilter,
+  onClearCategoryFilter,
+}) => {
+  // State for confirm delete modal
+  const [expenseToDelete, setExpenseToDelete] = useState<Expense | null>(null);
+  const [isDeleting, setIsDeleting] = useState<boolean>(false);
+
+  // State for edit expense modal
+  const [expenseToEdit, setExpenseToEdit] = useState<Expense | null>(null);
+  const [editItemKey, setEditItemKey] = useState<string>('');
+  const [editCustomName, setEditCustomName] = useState<string>('');
+  const [editQuantity, setEditQuantity] = useState<string>('1');
+  const [editUnit, setEditUnit] = useState<string>('');
+  const [editCost, setEditCost] = useState<string>('');
+  const [editDate, setEditDate] = useState<string>('');
+  const [editError, setEditError] = useState<string | null>(null);
+  const [isUpdating, setIsUpdating] = useState<boolean>(false);
+
+  // Filter expenses if day or category filter is active
+  let filtered = [...expenses];
+  if (selectedDayFilter) {
+    filtered = filtered.filter((e) => e.date === selectedDayFilter);
+  }
+  if (selectedCategoryFilter) {
+    filtered = filtered.filter((e) => e.category === selectedCategoryFilter);
+  }
+
+  // Sort: date descending, then timestamp
+  filtered.sort((a, b) => {
+    if (a.date !== b.date) {
+      return b.date.localeCompare(a.date);
+    }
+    const aTime = a.createdAt?.toMillis ? a.createdAt.toMillis() : (a.createdAt || 0);
+    const bTime = b.createdAt?.toMillis ? b.createdAt.toMillis() : (b.createdAt || 0);
+    return bTime - aTime;
+  });
+
+  // Group by date
+  const groups: { date: string; items: Expense[]; subtotal: number }[] = [];
+  filtered.forEach((item) => {
+    let group = groups.find((g) => g.date === item.date);
+    if (!group) {
+      group = { date: item.date, items: [], subtotal: 0 };
+      groups.push(group);
+    }
+    group.items.push(item);
+    group.subtotal += Number(item.cost) || 0;
+  });
+
+  const handleOpenEdit = (item: Expense) => {
+    setExpenseToEdit(item);
+    setEditItemKey(item.itemKey || item.itemName);
+    setEditCustomName(item.customItemName || (item.itemKey === 'Other' ? item.itemName : ''));
+    setEditQuantity(String(item.quantity));
+    setEditUnit(item.unit || '');
+    setEditCost(String(item.cost));
+    setEditDate(item.date);
+    setEditError(null);
+  };
+
+  const handleEditItemChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const val = e.target.value;
+    setEditItemKey(val);
+    const match = FIXED_ITEMS.find((i) => i.name === val);
+    if (match && val !== 'Other') {
+      setEditUnit(match.suggestedUnit || '');
+    } else if (val === 'Other') {
+      setEditUnit('unit');
+    }
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!expenseToEdit) return;
+
+    if (editItemKey === 'Other' && !editCustomName.trim()) {
+      setEditError('Please enter a custom item name.');
+      return;
+    }
+
+    const parsedCost = parseFloat(editCost);
+    if (isNaN(parsedCost) || parsedCost <= 0) {
+      setEditError('Please enter a valid cost in INR.');
+      return;
+    }
+
+    const parsedQty = parseFloat(editQuantity);
+    if (isNaN(parsedQty) || parsedQty <= 0) {
+      setEditError('Please enter a valid quantity.');
+      return;
+    }
+
+    if (!editDate) {
+      setEditError('Please select a valid date.');
+      return;
+    }
+
+    let category: CategoryName = 'Custom';
+    const foundItem = FIXED_ITEMS.find((i) => i.name === editItemKey);
+    if (foundItem) {
+      category = foundItem.category;
+    }
+
+    const finalItemName = editItemKey === 'Other' ? editCustomName.trim() : editItemKey;
+
+    setIsUpdating(true);
+    try {
+      await updateDoc(doc(db, 'expenses', expenseToEdit.id), {
+        itemName: finalItemName,
+        itemKey: editItemKey,
+        customItemName: editItemKey === 'Other' ? editCustomName.trim() : null,
+        category,
+        quantity: Math.round(parsedQty * 100) / 100,
+        unit: editUnit.trim() || null,
+        cost: Math.round(parsedCost * 100) / 100,
+        date: editDate,
+      });
+
+      onToast(`Updated ${finalItemName} in real-time cloud!`, 'success');
+      setExpenseToEdit(null);
+    } catch (err: any) {
+      console.error('Error updating expense in Firestore:', err);
+      try {
+        handleFirestoreError(err, OperationType.UPDATE, `expenses/${expenseToEdit.id}`);
+      } catch (fErr) {
+        setEditError('Could not save changes: ' + (err.message || 'Permission denied'));
+      }
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!expenseToDelete) return;
+    setIsDeleting(true);
+
+    try {
+      await deleteDoc(doc(db, 'expenses', expenseToDelete.id));
+      onToast(`Deleted ${expenseToDelete.itemName} from cloud.`, 'info');
+      setExpenseToDelete(null);
+    } catch (err: any) {
+      console.error('Error deleting expense in Firestore:', err);
+      try {
+        handleFirestoreError(err, OperationType.DELETE, `expenses/${expenseToDelete.id}`);
+      } catch (fErr) {
+        onToast('Failed to delete expense: ' + (err.message || 'Permission denied'), 'error');
+      }
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Active Filter Banner */}
+      {(selectedDayFilter || selectedCategoryFilter) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-slate-900 text-white rounded-xl shadow-xs text-xs">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span>Filtered by:</span>
+            {selectedDayFilter && (
+              <span className="font-semibold bg-slate-800 px-2.5 py-1 rounded-md flex items-center gap-1.5">
+                <CalendarDays className="w-3.5 h-3.5" aria-hidden="true" />
+                {selectedDayFilter}
+                <button
+                  type="button"
+                  onClick={onClearDayFilter}
+                  className="hover:text-rose-300 ml-0.5 focus:outline-none"
+                  aria-label="Remove day filter"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </span>
+            )}
+            {selectedCategoryFilter && (
+              <span className="font-semibold bg-slate-800 px-2.5 py-1 rounded-md flex items-center gap-1.5">
+                <Tag className="w-3.5 h-3.5" aria-hidden="true" />
+                {selectedCategoryFilter}
+                <button
+                  type="button"
+                  onClick={onClearCategoryFilter}
+                  className="hover:text-rose-300 ml-0.5 focus:outline-none"
+                  aria-label="Remove category filter"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              onClearDayFilter();
+              onClearCategoryFilter();
+            }}
+            className="text-xs font-semibold text-slate-300 hover:text-white underline underline-offset-2"
+          >
+            Clear filters
+          </button>
+        </div>
+      )}
+
+      {/* Empty State */}
+      {groups.length === 0 ? (
+        <div className="text-center py-12 px-4 bg-white rounded-2xl sm:rounded-3xl border border-slate-200/90 shadow-xs">
+          <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 mb-3">
+            <CalendarDays className="w-6 h-6" aria-hidden="true" />
+          </div>
+          <h3 className="text-base font-semibold text-slate-800">No expenses recorded</h3>
+          <p className="text-xs text-slate-500 max-w-xs mx-auto mt-1">
+            {selectedDayFilter || selectedCategoryFilter
+              ? 'No matching expenses for the active filter.'
+              : 'Add an expense above to instantly sync it across your family devices.'}
+          </p>
+        </div>
+      ) : (
+        /* Daily Groups */
+        groups.map((group) => (
+          <div
+            key={group.date}
+            className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden"
+          >
+            {/* Daily Subtotal Header */}
+            <div className="flex items-center justify-between px-3.5 sm:px-4 py-3 bg-slate-50 border-b border-slate-200/80">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <CalendarDays className="w-4 h-4 text-slate-600 shrink-0" aria-hidden="true" />
+                <span className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                  {formatFriendlyDate(group.date)}
+                </span>
+                <span className="text-[11px] text-slate-500 hidden xs:inline">
+                  ({group.items.length})
+                </span>
+              </div>
+              <div className="text-right shrink-0">
+                <span className="text-xs text-slate-500 mr-1 hidden sm:inline">Subtotal:</span>
+                <span className="text-xs sm:text-sm font-extrabold text-slate-900 tabular-nums">
+                  {formatINR(group.subtotal)}
+                </span>
+              </div>
+            </div>
+
+            {/* List of items for this day */}
+            <div className="divide-y divide-slate-100">
+              {group.items.map((item) => {
+                const isOwner = item.uid === currentUser.uid;
+                const displayName = sanitizeText(item.itemName || item.itemKey || 'Item');
+                const categoryColor = CATEGORY_COLORS[item.category] || CATEGORY_COLORS.Custom;
+
+                return (
+                  <div
+                    key={item.id}
+                    className="p-3 sm:p-4 flex items-center justify-between gap-2.5 sm:gap-3 hover:bg-slate-50/60 transition-colors"
+                  >
+                    {/* Left: Item Name, Category, Quantity & Who purchased */}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-sm font-bold text-slate-900 break-words">
+                          {displayName}
+                        </span>
+                        {item.itemKey === 'Other' && (
+                          <span className="text-[10px] text-slate-400 font-medium">(Other)</span>
+                        )}
+                        <span
+                          className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border ${categoryColor.bg} ${categoryColor.text} ${categoryColor.border}`}
+                        >
+                          {item.category}
+                        </span>
+                      </div>
+
+                      {/* Metadata row: quantity/unit + who logged it */}
+                      <div className="flex items-center gap-1.5 sm:gap-2 text-xs text-slate-500 mt-1 flex-wrap">
+                        <span className="font-medium text-slate-700 tabular-nums">
+                          {item.quantity} {item.unit || ''}
+                        </span>
+                        <span aria-hidden="true" className="text-slate-300">
+                          ·
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <UserCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+                          <span>{isOwner ? 'You' : item.purchasedBy}</span>
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Right: Cost & Action Buttons */}
+                    <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+                      <span className="text-sm sm:text-base font-extrabold text-slate-900 tabular-nums">
+                        {formatINR(item.cost)}
+                      </span>
+
+                      {/* Owner Edit & Delete Buttons or Lock */}
+                      {isOwner ? (
+                        <div className="flex items-center gap-0.5">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEdit(item)}
+                            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+                            aria-label={`Edit ${displayName}`}
+                            title="Edit expense"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setExpenseToDelete(item)}
+                            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                            aria-label={`Delete ${displayName}`}
+                            title="Delete expense"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div
+                          className="min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-300"
+                          title={`Logged by ${item.purchasedBy}`}
+                          aria-label={`Logged by ${item.purchasedBy}`}
+                        >
+                          <Lock className="w-4 h-4" />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))
+      )}
+
+      {/* EDIT EXPENSE MODAL */}
+      {expenseToEdit && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-dialog-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+        >
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-slate-100 flex items-center justify-center text-slate-800">
+                  <Pencil className="w-4 h-4" />
+                </div>
+                <h3 id="edit-dialog-title" className="text-base font-bold text-slate-900">
+                  Edit Expense
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setExpenseToEdit(null)}
+                className="text-slate-400 hover:text-slate-600 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg"
+                aria-label="Close edit modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {editError && (
+              <div
+                role="alert"
+                className="flex items-center gap-2 p-3 text-xs font-medium text-rose-800 bg-rose-50 border border-rose-200 rounded-xl"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" aria-hidden="true" />
+                <span>{editError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSaveEdit} className="space-y-3.5">
+              {/* Item selection */}
+              <div>
+                <label
+                  htmlFor="edit-item-select"
+                  className="block text-xs font-semibold text-slate-700 mb-1"
+                >
+                  Item
+                </label>
+                <select
+                  id="edit-item-select"
+                  value={editItemKey}
+                  onChange={handleEditItemChange}
+                  className="w-full min-h-[48px] px-3.5 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                >
+                  {FIXED_ITEMS.map((item) => (
+                    <option key={item.name} value={item.name}>
+                      {item.name} {item.name !== 'Other' ? `(${item.category})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Custom item name if Other */}
+              {editItemKey === 'Other' && (
+                <div>
+                  <label
+                    htmlFor="edit-custom-name"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
+                    Custom Name *
+                  </label>
+                  <input
+                    id="edit-custom-name"
+                    type="text"
+                    required
+                    value={editCustomName}
+                    onChange={(e) => setEditCustomName(e.target.value)}
+                    className="w-full min-h-[48px] px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                  />
+                </div>
+              )}
+
+              {/* Quantity & Unit with inputMode="decimal" */}
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label
+                    htmlFor="edit-quantity"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
+                    Quantity
+                  </label>
+                  <input
+                    id="edit-quantity"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="0.01"
+                    required
+                    value={editQuantity}
+                    onChange={(e) => setEditQuantity(e.target.value)}
+                    className="w-full min-h-[48px] px-3 py-2 text-sm text-center tabular-nums bg-white border border-slate-300 rounded-xl text-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-slate-900"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="edit-unit"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
+                    Unit
+                  </label>
+                  <input
+                    id="edit-unit"
+                    type="text"
+                    value={editUnit}
+                    onChange={(e) => setEditUnit(e.target.value)}
+                    placeholder="pkt, kg, ltr"
+                    className="w-full min-h-[48px] px-3 py-2 text-sm text-center bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                  />
+                </div>
+              </div>
+
+              {/* Cost in INR with inputMode="decimal" */}
+              <div>
+                <label
+                  htmlFor="edit-cost"
+                  className="block text-xs font-semibold text-slate-700 mb-1"
+                >
+                  Cost (INR ₹) *
+                </label>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500 font-bold text-sm">
+                    ₹
+                  </div>
+                  <input
+                    id="edit-cost"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="0.01"
+                    required
+                    value={editCost}
+                    onChange={(e) => setEditCost(e.target.value)}
+                    className="w-full min-h-[48px] pl-8 pr-3 py-2 text-sm tabular-nums bg-white border border-slate-300 rounded-xl text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-slate-900"
+                  />
+                </div>
+              </div>
+
+              {/* Date */}
+              <div>
+                <label
+                  htmlFor="edit-date"
+                  className="block text-xs font-semibold text-slate-700 mb-1"
+                >
+                  Date
+                </label>
+                <input
+                  id="edit-date"
+                  type="date"
+                  required
+                  value={editDate}
+                  onChange={(e) => setEditDate(e.target.value)}
+                  className="w-full min-h-[48px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                />
+              </div>
+
+              {/* Actions */}
+              <div className="grid grid-cols-2 gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setExpenseToEdit(null)}
+                  className="min-h-[48px] px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isUpdating}
+                  className="min-h-[48px] px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>{isUpdating ? 'Saving...' : 'Save Changes'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Accessible Confirmation Modal for Delete */}
+      {expenseToDelete && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-dialog-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+        >
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-xl max-w-sm w-full p-5 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 id="delete-dialog-title" className="text-base font-bold text-slate-900">
+                  Delete from Cloud?
+                </h3>
+                <p className="text-xs text-slate-500">This removes the expense for all family members.</p>
+              </div>
+            </div>
+
+            <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100 text-xs space-y-1.5">
+              <div className="flex justify-between font-medium">
+                <span className="text-slate-600">Item:</span>
+                <span className="text-slate-900 font-semibold">{expenseToDelete.itemName}</span>
+              </div>
+              <div className="flex justify-between font-medium">
+                <span className="text-slate-600">Amount:</span>
+                <span className="text-slate-900 font-bold tabular-nums">
+                  {formatINR(expenseToDelete.cost)}
+                </span>
+              </div>
+              <div className="flex justify-between font-medium">
+                <span className="text-slate-600">Date:</span>
+                <span className="text-slate-900">{expenseToDelete.date}</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setExpenseToDelete(null)}
+                className="min-h-[48px] px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                disabled={isDeleting}
+                className="min-h-[48px] px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-xs transition-colors flex items-center justify-center disabled:opacity-50"
+              >
+                {isDeleting ? 'Deleting...' : 'Yes, Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

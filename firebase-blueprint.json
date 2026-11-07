@@ -1,0 +1,45 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Family member account profile",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string", "maxLength": 50, "description": "Family member name (e.g. Dad, Mom, Mani)" },
+        "email": { "type": "string", "maxLength": 100, "description": "Email address" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Account creation timestamp" }
+      },
+      "required": ["uid", "displayName", "email"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Household purchase record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Expense document ID" },
+        "uid": { "type": "string", "description": "UID of the user who logged or purchased" },
+        "purchasedBy": { "type": "string", "maxLength": 50, "description": "Display name of the purchaser" },
+        "itemName": { "type": "string", "maxLength": 100, "description": "Name of the item purchased" },
+        "itemKey": { "type": "string", "maxLength": 50, "description": "Dropdown item key or Other" },
+        "category": { "type": "string", "maxLength": 30, "description": "Expense category" },
+        "quantity": { "type": "number", "description": "Quantity purchased" },
+        "unit": { "type": "string", "maxLength": 20, "description": "Measurement unit" },
+        "cost": { "type": "number", "description": "Cost in INR" },
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "Purchase date (YYYY-MM-DD)" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["uid", "purchasedBy", "itemName", "category", "quantity", "cost", "date"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Stores user profiles with display names for family identification"
+    },
+    "/expenses/{expenseId}": {
+      "schema": "Expense",
+      "description": "Shared household expense records real-time synced across all family devices"
+    }
+  }
+}

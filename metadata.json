@@ -1,0 +1,6 @@
+{
+  "name": "Household Expense Tracker",
+  "description": "A family household monthly expense tracker with multi-user accounts, quick expense logging in INR, daily subtotals, and calendar view.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

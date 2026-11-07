@@ -1,0 +1,1238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Household Expense Tracker</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-subtle: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --primary: #0f172a;
+      --primary-hover: #1e293b;
+      --danger: #dc2626;
+      --danger-bg: #fef2f2;
+      --radius: 14px;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--font);
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding-bottom: 60px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    /* Header */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .header-inner {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .user-pill {
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: var(--surface-subtle);
+      padding: 6px 12px;
+      border-radius: 20px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      background: #10b981;
+      border-radius: 50%;
+    }
+    .btn-logout {
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 8px 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+      cursor: pointer;
+      min-height: 44px;
+    }
+    .btn-logout:hover { background: var(--danger-bg); color: var(--danger); }
+
+    /* Cards */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-top: 16px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+    }
+    .card-title {
+      font-size: 1rem;
+      font-weight: 700;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* Forms */
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+    }
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+    input, select {
+      font-size: 0.95rem;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+      color: var(--text);
+      min-height: 44px;
+      outline: none;
+      font-family: inherit;
+    }
+    input:focus, select:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px rgba(15,23,42,0.15);
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      font-weight: 600;
+      font-size: 0.95rem;
+      border: none;
+      border-radius: 10px;
+      padding: 12px 20px;
+      cursor: pointer;
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+
+    /* Summary Bar */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .metric-box {
+      padding: 16px;
+      border-radius: 12px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+    }
+    .metric-box.dark {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .metric-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      opacity: 0.8;
+    }
+    .metric-value {
+      font-size: 1.6rem;
+      font-weight: 800;
+      margin-top: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Month Navigator */
+    .month-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      gap: 8px;
+    }
+    .nav-btn {
+      width: 44px;
+      height: 44px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+      font-size: 1.1rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .nav-btn:hover { background: var(--surface-subtle); }
+    .btn-today {
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+      cursor: pointer;
+      min-height: 40px;
+    }
+    .btn-today:hover { background: var(--surface-subtle); }
+
+    /* Category Chips */
+    .category-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .cat-chip {
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .cat-chip.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    /* Calendar Grid */
+    .cal-header {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      text-align: center;
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+    }
+    .cal-cell {
+      min-height: 64px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px;
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      cursor: pointer;
+      font-size: 0.75rem;
+      transition: all 0.15s ease;
+    }
+    .cal-cell:hover { background: var(--surface-subtle); }
+    .cal-cell.empty { background: transparent; border-color: transparent; cursor: default; }
+    .cal-cell.today {
+      border: 2px solid var(--primary);
+      background: #fefce8;
+      font-weight: 800;
+    }
+    .cal-cell.has-data { background: #fefce8; border-color: #fef08a; }
+    .cal-cell.selected { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .cal-day-num { font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+    .today-tag { font-size: 0.6rem; background: #fde047; color: #000; padding: 1px 4px; border-radius: 4px; }
+    .cal-day-cost { font-weight: 800; color: #15803d; font-variant-numeric: tabular-nums; }
+    .cal-cell.selected .cal-day-cost { color: #86efac; }
+    .cal-day-count { font-size: 0.65rem; color: var(--text-muted); }
+    .cal-cell.selected .cal-day-count { color: #cbd5e1; }
+
+    /* Expenses List Grouped by Day */
+    .day-group {
+      margin-top: 14px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .day-header {
+      background: var(--surface-subtle);
+      padding: 10px 14px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+    }
+    .expense-row {
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      gap: 10px;
+    }
+    .expense-row:last-child { border-bottom: none; }
+    .expense-info { flex: 1; min-width: 0; }
+    .item-name { font-weight: 700; font-size: 0.95rem; }
+    .item-meta { font-size: 0.75rem; color: var(--text-muted); margin-top: 2px; }
+    .item-cost { font-size: 1.05rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+    
+    .row-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .btn-action {
+      min-width: 44px;
+      min-height: 44px;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+    }
+    .btn-action:hover { background: var(--surface-subtle); color: var(--text); }
+    .btn-action.del:hover { color: var(--danger); background: var(--danger-bg); }
+    .btn-action:disabled { opacity: 0.3; cursor: not-allowed; }
+
+    /* Toast Notification */
+    #toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--primary);
+      color: #fff;
+      padding: 12px 24px;
+      border-radius: 12px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      display: none;
+      z-index: 100;
+    }
+
+    /* Modal dialog */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal-box {
+      background: var(--surface);
+      border-radius: var(--radius);
+      max-width: 440px;
+      width: 100%;
+      padding: 24px;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2);
+    }
+
+    /* Auth modal / screen */
+    .auth-container {
+      max-width: 400px;
+      margin: 60px auto;
+      padding: 24px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: 0 4px 20px rgba(0,0,0,0.06);
+    }
+    .auth-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: var(--surface-subtle);
+      padding: 4px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+    }
+    .auth-tab {
+      padding: 10px;
+      font-weight: 600;
+      font-size: 0.85rem;
+      border: none;
+      background: transparent;
+      border-radius: 8px;
+      cursor: pointer;
+      min-height: 44px;
+    }
+    .auth-tab.active { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .error-box {
+      background: var(--danger-bg);
+      color: var(--danger);
+      font-size: 0.8rem;
+      padding: 10px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      border: 1px solid #fecaca;
+    }
+
+    @media (max-width: 600px) {
+      .summary-grid { grid-template-columns: 1fr; }
+      .cal-cell { min-height: 54px; padding: 4px; }
+      .cal-day-count { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Toast Notification -->
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <!-- EDIT EXPENSE MODAL -->
+  <div id="edit-modal" class="modal-backdrop" style="display: none;">
+    <div class="modal-box">
+      <h3 style="font-size: 1.15rem; font-weight: 800; margin-bottom: 14px;">Edit Expense</h3>
+      <div id="edit-error" class="error-box" style="display: none;"></div>
+      <form id="edit-form" onsubmit="handleSaveEdit(event)">
+        <input type="hidden" id="edit-id">
+        <div class="form-group" style="margin-bottom: 10px;">
+          <label for="edit-item">Item</label>
+          <select id="edit-item" onchange="onEditItemChange()"></select>
+        </div>
+        <div class="form-group" id="edit-custom-group" style="margin-bottom: 10px; display: none;">
+          <label for="edit-custom-name">Custom Item Name *</label>
+          <input type="text" id="edit-custom-name">
+        </div>
+        <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;">
+          <div>
+            <label for="edit-qty">Quantity</label>
+            <input type="number" id="edit-qty" step="0.01" min="0.01" required>
+          </div>
+          <div>
+            <label for="edit-unit">Unit</label>
+            <input type="text" id="edit-unit">
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom: 10px;">
+          <label for="edit-cost">Cost (₹ INR) *</label>
+          <input type="number" id="edit-cost" step="0.01" min="0.01" required>
+        </div>
+        <div class="form-group" style="margin-bottom: 16px;">
+          <label for="edit-date">Date</label>
+          <input type="date" id="edit-date" required>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+          <button type="button" class="btn-today" onclick="closeEditModal()">Cancel</button>
+          <button type="submit" class="btn-primary">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- AUTH CONTAINER (Shown when logged out) -->
+  <div id="auth-view" style="display: none;">
+    <div class="auth-container">
+      <h1 style="font-size: 1.4rem; font-weight: 800; text-align: center; margin-bottom: 4px;">Household Expense Tracker</h1>
+      <p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; margin-bottom: 20px;">Family budgeting & purchase logs</p>
+      
+      <div class="auth-tabs" role="tablist">
+        <button id="tab-login" class="auth-tab" type="button" onclick="setAuthTab('login')">Login</button>
+        <button id="tab-signup" class="auth-tab" type="button" onclick="setAuthTab('signup')">Sign Up</button>
+      </div>
+
+      <div id="auth-error" class="error-box" style="display: none;"></div>
+
+      <form id="auth-form" onsubmit="handleAuthSubmit(event)">
+        <div class="form-group" style="margin-bottom: 14px;">
+          <label for="auth-user">Family Member Name</label>
+          <input type="text" id="auth-user" required placeholder="e.g. Papa, Mom, Mani" autocomplete="username">
+        </div>
+        <div class="form-group" style="margin-bottom: 20px;">
+          <label for="auth-pass">Password (min 4 characters)</label>
+          <input type="password" id="auth-pass" required placeholder="••••••••" autocomplete="current-password">
+        </div>
+        <button type="submit" id="auth-submit-btn" class="btn-primary" style="width: 100%;">Log In</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MAIN APP CONTAINER (Shown when logged in) -->
+  <div id="app-view" style="display: none;">
+    <header>
+      <div class="header-inner">
+        <div>
+          <div class="brand-title">Household Expenses</div>
+          <div id="header-month-label" style="font-size: 0.75rem; color: var(--text-muted);"></div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <div class="user-pill">
+            <span class="status-dot"></span>
+            <span id="header-user"></span>
+          </div>
+          <button type="button" class="btn-logout" onclick="logout()">Logout</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="container">
+      <!-- QUICK ADD FORM -->
+      <section class="card" aria-labelledby="quick-add-title">
+        <div class="card-title" id="quick-add-title">
+          <span>Quick Log Expense</span>
+          <button type="button" class="btn-today" onclick="setFormDateToday()">Reset to Today</button>
+        </div>
+        <div id="form-error" class="error-box" style="display: none;"></div>
+        
+        <form id="expense-form" onsubmit="handleExpenseSubmit(event)">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="exp-item">Item</label>
+              <select id="exp-item" onchange="onItemSelectChange()">
+                <!-- Populated dynamically with 23 items + Other -->
+              </select>
+            </div>
+
+            <div class="form-group" id="custom-item-group" style="display: none;">
+              <label for="exp-custom-name">Custom Item Name *</label>
+              <input type="text" id="exp-custom-name" placeholder="Item description">
+            </div>
+
+            <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+              <div>
+                <label for="exp-qty">Quantity</label>
+                <input type="number" id="exp-qty" step="0.01" min="0.01" value="1" required>
+              </div>
+              <div>
+                <label for="exp-unit">Unit</label>
+                <input type="text" id="exp-unit" placeholder="pkt, kg">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="exp-cost">Cost (₹ INR) *</label>
+              <input type="number" id="exp-cost" step="0.01" min="0.01" placeholder="0.00" required>
+            </div>
+
+            <div class="form-group">
+              <label for="exp-date">Date</label>
+              <input type="date" id="exp-date" required>
+            </div>
+          </div>
+
+          <div style="margin-top: 14px; display: flex; justify-content: flex-end;">
+            <button type="submit" class="btn-primary">+ Add Expense</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- MONTH SUMMARY CARD -->
+      <section class="card" aria-labelledby="summary-title">
+        <div class="month-nav">
+          <button type="button" class="nav-btn" aria-label="Previous month" onclick="changeMonth(-1)">&larr;</button>
+          <div style="text-align: center;">
+            <h2 id="summary-month-name" style="font-size: 1.15rem; font-weight: 800;"></h2>
+            <button type="button" class="btn-today" style="margin-top: 4px;" onclick="jumpToToday()">Jump to Today</button>
+          </div>
+          <button type="button" class="nav-btn" aria-label="Next month" onclick="changeMonth(1)">&rarr;</button>
+        </div>
+
+        <div class="summary-grid">
+          <div class="metric-box dark">
+            <div class="metric-label">Month Grand Total</div>
+            <div class="metric-value" id="summary-grand-total">₹0.00</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Total Items Logged</div>
+            <div class="metric-value" id="summary-total-items">0</div>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted); margin-bottom: 6px;">
+            Spending by Category
+          </div>
+          <div class="category-chips" id="category-chips-container"></div>
+        </div>
+      </section>
+
+      <!-- VIEW TOGGLE TABS -->
+      <div style="display: flex; gap: 8px; margin-top: 20px;">
+        <button type="button" id="tab-btn-list" class="auth-tab active" style="flex: 1; border: 1px solid var(--border);" onclick="setViewTab('list')">📋 Expense List</button>
+        <button type="button" id="tab-btn-cal" class="auth-tab" style="flex: 1; border: 1px solid var(--border);" onclick="setViewTab('cal')">📅 Monthly Calendar</button>
+      </div>
+
+      <!-- MONTHLY CALENDAR VIEW -->
+      <section id="calendar-view" class="card" style="display: none;" aria-labelledby="cal-title">
+        <div class="card-title" id="cal-title">
+          <span>Monthly Calendar</span>
+          <button type="button" class="btn-today" onclick="jumpToToday()">Today</button>
+        </div>
+        <div class="cal-header">
+          <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+        </div>
+        <div class="cal-grid" id="calendar-grid"></div>
+        
+        <!-- Bottom of Calendar summary -->
+        <div style="margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; font-size: 0.85rem; font-weight: 700;">
+          <span id="cal-bottom-items">0 items</span>
+          <span id="cal-bottom-total">₹0.00</span>
+        </div>
+      </section>
+
+      <!-- EXPENSE LIST VIEW -->
+      <section id="list-view" style="margin-top: 16px;">
+        <div id="filter-banner" style="display: none; padding: 10px 14px; background: var(--primary); color: #fff; border-radius: 10px; margin-bottom: 12px; font-size: 0.8rem; justify-content: space-between; align-items: center;">
+          <span id="filter-text"></span>
+          <button type="button" style="background: none; border: none; color: #fff; text-decoration: underline; cursor: pointer;" onclick="clearFilters()">Clear filter</button>
+        </div>
+        <div id="expenses-container"></div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    // FIXED ITEM LIST & CATEGORIES (Exactly 23 items + Other)
+    const FIXED_ITEMS = [
+      { name: "Milk", category: "Dairy", unit: "ltr" },
+      { name: "Curd", category: "Dairy", unit: "pkt" },
+      { name: "Sugar", category: "Grocery", unit: "kg" },
+      { name: "Tea Powder", category: "Beverages", unit: "pkt" },
+      { name: "Coffee Powder", category: "Beverages", unit: "pkt" },
+      { name: "Oil", category: "Grocery", unit: "ltr" },
+      { name: "Maggi Packet", category: "Snacks", unit: "pkt" },
+      { name: "Cooldrink", category: "Beverages", unit: "btl" },
+      { name: "Surf", category: "Cleaning", unit: "pkt" },
+      { name: "Rin Soap", category: "Cleaning", unit: "bar" },
+      { name: "Comfort", category: "Cleaning", unit: "btl" },
+      { name: "Bath Soap", category: "Personal Care", unit: "bar" },
+      { name: "Shampoo", category: "Personal Care", unit: "btl" },
+      { name: "Agarbatti", category: "Household", unit: "pkt" },
+      { name: "Match Box", category: "Household", unit: "box" },
+      { name: "Coconut", category: "Grocery", unit: "pcs" },
+      { name: "Disposals", category: "Household", unit: "pkt" },
+      { name: "Onions", category: "Vegetables", unit: "kg" },
+      { name: "Peanuts", category: "Snacks", unit: "kg" },
+      { name: "Chips", category: "Snacks", unit: "pkt" },
+      { name: "Biscuits", category: "Snacks", unit: "pkt" },
+      { name: "Chocolates", category: "Snacks", unit: "pcs" },
+      { name: "Other", category: "Custom", unit: "unit" }
+    ];
+
+    const STORAGE = {
+      ACCOUNTS: 'exp_tracker:accounts',
+      SESSION: 'exp_tracker:session',
+      EXPENSES: 'exp_tracker:expenses'
+    };
+
+    // State
+    let currentSession = null;
+    let authMode = 'login';
+    let viewMode = 'list';
+    let viewYear = new Date().getFullYear();
+    let viewMonth = new Date().getMonth(); // 0-indexed
+    let activeDayFilter = null;
+    let activeCatFilter = null;
+    let currentTodayStr = getTodayString();
+
+    // Helpers
+    function getTodayString() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    }
+
+    function formatINR(val) {
+      return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(val || 0);
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.display = 'block';
+      setTimeout(() => { t.style.display = 'none'; }, 3500);
+    }
+
+    // Auto-rollover: checks every 10 seconds and on tab visibility/focus
+    function checkDateRollOver() {
+      const freshToday = getTodayString();
+      if (freshToday !== currentTodayStr) {
+        currentTodayStr = freshToday;
+        // If viewing current month, roll over
+        const d = new Date();
+        viewYear = d.getFullYear();
+        viewMonth = d.getMonth();
+        document.getElementById('exp-date').value = freshToday;
+        renderAll();
+      }
+    }
+    setInterval(checkDateRollOver, 10000);
+    window.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') checkDateRollOver();
+    });
+    window.addEventListener('focus', checkDateRollOver);
+
+    // Crypto
+    async function hashPassword(pass, salt) {
+      const encoder = new TextEncoder();
+      const data = encoder.encode(`${pass}:${salt}`);
+      const buf = await crypto.subtle.digest('SHA-256', data);
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
+    }
+
+    function makeSalt() {
+      const b = new Uint8Array(16);
+      crypto.getRandomValues(b);
+      return Array.from(b).map(x => x.toString(16).padStart(2,'0')).join('');
+    }
+
+    // Storage accessors
+    function getAccounts() {
+      try { return JSON.parse(localStorage.getItem(STORAGE.ACCOUNTS)) || []; } catch(e) { return []; }
+    }
+    function saveAccounts(arr) {
+      localStorage.setItem(STORAGE.ACCOUNTS, JSON.stringify(arr));
+    }
+    function getExpenses() {
+      try { return JSON.parse(localStorage.getItem(STORAGE.EXPENSES)) || []; } catch(e) { return []; }
+    }
+    function saveExpenses(arr) {
+      localStorage.setItem(STORAGE.EXPENSES, JSON.stringify(arr));
+    }
+
+    // Initialization
+    function init() {
+      populateItemDropdown();
+      populateEditDropdown();
+      document.getElementById('exp-date').value = currentTodayStr;
+
+      const savedSession = localStorage.getItem(STORAGE.SESSION);
+      if (savedSession) {
+        try {
+          currentSession = JSON.parse(savedSession);
+        } catch(e) { currentSession = null; }
+      }
+
+      const accounts = getAccounts();
+      if (!currentSession) {
+        setAuthTab(accounts.length === 0 ? 'signup' : 'login');
+        document.getElementById('auth-view').style.display = 'block';
+        document.getElementById('app-view').style.display = 'none';
+      } else {
+        showApp();
+      }
+    }
+
+    function populateItemDropdown() {
+      const sel = document.getElementById('exp-item');
+      sel.innerHTML = '';
+      FIXED_ITEMS.forEach(it => {
+        const opt = document.createElement('option');
+        opt.value = it.name;
+        opt.textContent = it.name === 'Other' ? 'Other (Custom item)' : `${it.name} (${it.category})`;
+        sel.appendChild(opt);
+      });
+      onItemSelectChange();
+    }
+
+    function populateEditDropdown() {
+      const sel = document.getElementById('edit-item');
+      sel.innerHTML = '';
+      FIXED_ITEMS.forEach(it => {
+        const opt = document.createElement('option');
+        opt.value = it.name;
+        opt.textContent = it.name === 'Other' ? 'Other (Custom item)' : `${it.name} (${it.category})`;
+        sel.appendChild(opt);
+      });
+    }
+
+    function onItemSelectChange() {
+      const sel = document.getElementById('exp-item').value;
+      const customGroup = document.getElementById('custom-item-group');
+      const unitInput = document.getElementById('exp-unit');
+
+      if (sel === 'Other') {
+        customGroup.style.display = 'flex';
+        unitInput.value = 'unit';
+      } else {
+        customGroup.style.display = 'none';
+        const match = FIXED_ITEMS.find(i => i.name === sel);
+        if (match) unitInput.value = match.unit;
+      }
+    }
+
+    function onEditItemChange() {
+      const sel = document.getElementById('edit-item').value;
+      const customGroup = document.getElementById('edit-custom-group');
+      const unitInput = document.getElementById('edit-unit');
+
+      if (sel === 'Other') {
+        customGroup.style.display = 'flex';
+      } else {
+        customGroup.style.display = 'none';
+        const match = FIXED_ITEMS.find(i => i.name === sel);
+        if (match && !unitInput.value) unitInput.value = match.unit;
+      }
+    }
+
+    function setFormDateToday() {
+      document.getElementById('exp-date').value = currentTodayStr;
+      showToast('Date reset to today.');
+    }
+
+    // Auth Flows
+    function setAuthTab(mode) {
+      authMode = mode;
+      document.getElementById('tab-login').className = 'auth-tab ' + (mode === 'login' ? 'active' : '');
+      document.getElementById('tab-signup').className = 'auth-tab ' + (mode === 'signup' ? 'active' : '');
+      document.getElementById('auth-submit-btn').textContent = mode === 'login' ? 'Log In' : 'Create Account';
+      document.getElementById('auth-error').style.display = 'none';
+    }
+
+    async function handleAuthSubmit(e) {
+      e.preventDefault();
+      const user = document.getElementById('auth-user').value.trim();
+      const pass = document.getElementById('auth-pass').value;
+      const errBox = document.getElementById('auth-error');
+      errBox.style.display = 'none';
+
+      if (!user || user.length < 2) {
+        errBox.textContent = 'Username must be at least 2 characters.';
+        errBox.style.display = 'block';
+        return;
+      }
+      if (!pass || pass.length < 4) {
+        errBox.textContent = 'Password must be at least 4 characters.';
+        errBox.style.display = 'block';
+        return;
+      }
+
+      const accounts = getAccounts();
+      const lower = user.toLowerCase();
+
+      if (authMode === 'signup') {
+        if (accounts.some(a => a.username.toLowerCase() === lower)) {
+          errBox.textContent = 'Username is already taken. Please choose another or Log In.';
+          errBox.style.display = 'block';
+          return;
+        }
+        const salt = makeSalt();
+        const hash = await hashPassword(pass, salt);
+        const newAcc = { id: 'acc_' + Date.now(), username: user, passwordHash: hash, salt, createdAt: Date.now() };
+        accounts.push(newAcc);
+        saveAccounts(accounts);
+        currentSession = { accountId: newAcc.id, username: newAcc.username };
+      } else {
+        const found = accounts.find(a => a.username.toLowerCase() === lower);
+        if (!found) {
+          errBox.textContent = 'No account found with this username. Please Sign Up.';
+          errBox.style.display = 'block';
+          return;
+        }
+        const checkHash = await hashPassword(pass, found.salt);
+        if (checkHash !== found.passwordHash) {
+          errBox.textContent = 'Incorrect password. Please try again.';
+          errBox.style.display = 'block';
+          return;
+        }
+        currentSession = { accountId: found.id, username: found.username };
+      }
+
+      localStorage.setItem(STORAGE.SESSION, JSON.stringify(currentSession));
+      showToast('Welcome, ' + currentSession.username + '!');
+      showApp();
+    }
+
+    function logout() {
+      localStorage.removeItem(STORAGE.SESSION);
+      currentSession = null;
+      document.getElementById('app-view').style.display = 'none';
+      document.getElementById('auth-view').style.display = 'block';
+      setAuthTab('login');
+      showToast('Logged out.');
+    }
+
+    function showApp() {
+      document.getElementById('auth-view').style.display = 'none';
+      document.getElementById('app-view').style.display = 'block';
+      document.getElementById('header-user').textContent = currentSession.username;
+      renderAll();
+    }
+
+    // View Toggles
+    function setViewTab(tab) {
+      viewMode = tab;
+      document.getElementById('tab-btn-list').className = 'auth-tab ' + (tab === 'list' ? 'active' : '');
+      document.getElementById('tab-btn-cal').className = 'auth-tab ' + (tab === 'cal' ? 'active' : '');
+      document.getElementById('list-view').style.display = tab === 'list' ? 'block' : 'none';
+      document.getElementById('calendar-view').style.display = tab === 'cal' ? 'block' : 'none';
+    }
+
+    function changeMonth(delta) {
+      viewMonth += delta;
+      if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+      if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+      activeDayFilter = null;
+      renderAll();
+    }
+
+    function jumpToToday() {
+      const d = new Date();
+      viewYear = d.getFullYear();
+      viewMonth = d.getMonth();
+      activeDayFilter = currentTodayStr;
+      renderAll();
+      showToast('Jumped to today!');
+    }
+
+    function clearFilters() {
+      activeDayFilter = null;
+      activeCatFilter = null;
+      renderAll();
+    }
+
+    // Adding Expenses
+    function handleExpenseSubmit(e) {
+      e.preventDefault();
+      const itemKey = document.getElementById('exp-item').value;
+      const customName = document.getElementById('exp-custom-name').value.trim();
+      const qty = parseFloat(document.getElementById('exp-qty').value);
+      const unit = document.getElementById('exp-unit').value.trim();
+      const cost = parseFloat(document.getElementById('exp-cost').value);
+      const date = document.getElementById('exp-date').value;
+      const formErr = document.getElementById('form-error');
+      formErr.style.display = 'none';
+
+      if (itemKey === 'Other' && !customName) {
+        formErr.textContent = 'Please enter a custom item name.';
+        formErr.style.display = 'block';
+        return;
+      }
+      if (isNaN(cost) || cost <= 0) {
+        formErr.textContent = 'Please enter a valid cost in INR.';
+        formErr.style.display = 'block';
+        return;
+      }
+
+      let category = 'Custom';
+      const fixed = FIXED_ITEMS.find(f => f.name === itemKey);
+      if (fixed) category = fixed.category;
+
+      const newExp = {
+        id: 'exp_' + Date.now() + '_' + Math.random().toString(36).substring(2,6),
+        accountId: currentSession.accountId,
+        itemKey,
+        customItemName: itemKey === 'Other' ? customName : undefined,
+        category,
+        quantity: Math.round(qty * 100) / 100,
+        unit: unit || undefined,
+        cost: Math.round(cost * 100) / 100,
+        date,
+        createdAt: Date.now()
+      };
+
+      const all = getExpenses();
+      all.unshift(newExp);
+      saveExpenses(all);
+
+      document.getElementById('exp-cost').value = '';
+      document.getElementById('exp-custom-name').value = '';
+      showToast('Logged ' + (newExp.customItemName || newExp.itemKey) + ' (' + formatINR(newExp.cost) + ')');
+      renderAll();
+    }
+
+    // Edit Modal Logic
+    function openEditModal(id) {
+      const all = getExpenses();
+      const target = all.find(x => x.id === id);
+      if (!target) return;
+
+      document.getElementById('edit-id').value = target.id;
+      document.getElementById('edit-item').value = target.itemKey;
+      document.getElementById('edit-custom-name').value = target.customItemName || '';
+      document.getElementById('edit-qty').value = target.quantity;
+      document.getElementById('edit-unit').value = target.unit || '';
+      document.getElementById('edit-cost').value = target.cost;
+      document.getElementById('edit-date').value = target.date;
+      document.getElementById('edit-error').style.display = 'none';
+
+      onEditItemChange();
+      document.getElementById('edit-modal').style.display = 'flex';
+    }
+
+    function closeEditModal() {
+      document.getElementById('edit-modal').style.display = 'none';
+    }
+
+    function handleSaveEdit(e) {
+      e.preventDefault();
+      const id = document.getElementById('edit-id').value;
+      const itemKey = document.getElementById('edit-item').value;
+      const customName = document.getElementById('edit-custom-name').value.trim();
+      const qty = parseFloat(document.getElementById('edit-qty').value);
+      const unit = document.getElementById('edit-unit').value.trim();
+      const cost = parseFloat(document.getElementById('edit-cost').value);
+      const date = document.getElementById('edit-date').value;
+      const errBox = document.getElementById('edit-error');
+      errBox.style.display = 'none';
+
+      if (itemKey === 'Other' && !customName) {
+        errBox.textContent = 'Please enter a custom item name.';
+        errBox.style.display = 'block';
+        return;
+      }
+      if (isNaN(cost) || cost <= 0) {
+        errBox.textContent = 'Please enter a valid cost in INR.';
+        errBox.style.display = 'block';
+        return;
+      }
+
+      let category = 'Custom';
+      const fixed = FIXED_ITEMS.find(f => f.name === itemKey);
+      if (fixed) category = fixed.category;
+
+      let all = getExpenses();
+      all = all.map(exp => {
+        if (exp.id === id) {
+          return {
+            ...exp,
+            itemKey,
+            customItemName: itemKey === 'Other' ? customName : undefined,
+            category,
+            quantity: Math.round(qty * 100) / 100,
+            unit: unit || undefined,
+            cost: Math.round(cost * 100) / 100,
+            date
+          };
+        }
+        return exp;
+      });
+
+      saveExpenses(all);
+      closeEditModal();
+      showToast('Expense updated successfully!');
+      renderAll();
+    }
+
+    // Delete
+    function deleteExpense(id) {
+      if (!confirm('Are you sure you want to delete this expense?')) return;
+      let all = getExpenses();
+      all = all.filter(x => x.id !== id);
+      saveExpenses(all);
+      showToast('Expense deleted.');
+      renderAll();
+    }
+
+    // Rendering Engine
+    function renderAll() {
+      const allExpenses = getExpenses();
+      const accounts = getAccounts();
+      const accountMap = {};
+      accounts.forEach(a => { accountMap[a.id] = a.username; });
+
+      const monthName = new Date(viewYear, viewMonth, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+      document.getElementById('summary-month-name').textContent = monthName;
+      document.getElementById('header-month-label').textContent = monthName;
+
+      // Filter for active month
+      const monthPrefix = `${viewYear}-${String(viewMonth+1).padStart(2,'0')}`;
+      const monthExpenses = allExpenses.filter(e => e.date.startsWith(monthPrefix));
+
+      // Month Grand Total
+      const grandTotal = monthExpenses.reduce((s, e) => s + (e.cost || 0), 0);
+      document.getElementById('summary-grand-total').textContent = formatINR(grandTotal);
+      document.getElementById('summary-total-items').textContent = monthExpenses.length;
+      document.getElementById('cal-bottom-items').textContent = monthExpenses.length + ' items';
+      document.getElementById('cal-bottom-total').textContent = 'Grand Total: ' + formatINR(grandTotal);
+
+      // Category breakdown
+      const catTotals = {};
+      monthExpenses.forEach(e => {
+        catTotals[e.category] = (catTotals[e.category] || 0) + e.cost;
+      });
+      const chipsContainer = document.getElementById('category-chips-container');
+      chipsContainer.innerHTML = '';
+      const categories = Object.keys(catTotals);
+      if (categories.length === 0) {
+        chipsContainer.innerHTML = '<span style="font-size: 0.75rem; color: var(--text-muted);">No purchases in this month yet.</span>';
+      } else {
+        categories.forEach(cat => {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'cat-chip ' + (activeCatFilter === cat ? 'active' : '');
+          chip.innerHTML = `<span>${cat}</span> <strong>${formatINR(catTotals[cat])}</strong>`;
+          chip.onclick = () => {
+            activeCatFilter = activeCatFilter === cat ? null : cat;
+            renderAll();
+          };
+          chipsContainer.appendChild(chip);
+        });
+      }
+
+      // Filter Banner
+      const filterBanner = document.getElementById('filter-banner');
+      if (activeDayFilter || activeCatFilter) {
+        filterBanner.style.display = 'flex';
+        document.getElementById('filter-text').textContent =
+          `Filtered by: ${activeDayFilter ? activeDayFilter : ''} ${activeCatFilter ? 'Category: ' + activeCatFilter : ''}`;
+      } else {
+        filterBanner.style.display = 'none';
+      }
+
+      // Render List
+      let filtered = [...monthExpenses];
+      if (activeDayFilter) filtered = filtered.filter(e => e.date === activeDayFilter);
+      if (activeCatFilter) filtered = filtered.filter(e => e.category === activeCatFilter);
+
+      filtered.sort((a,b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
+
+      const expContainer = document.getElementById('expenses-container');
+      expContainer.innerHTML = '';
+
+      if (filtered.length === 0) {
+        expContainer.innerHTML = '<div class="card" style="text-align: center; color: var(--text-muted); font-size: 0.85rem;">No expense records found.</div>';
+      } else {
+        // Group by day
+        const dayGroups = {};
+        filtered.forEach(item => {
+          if (!dayGroups[item.date]) dayGroups[item.date] = { items: [], total: 0 };
+          dayGroups[item.date].items.push(item);
+          dayGroups[item.date].total += item.cost;
+        });
+
+        Object.keys(dayGroups).forEach(dateStr => {
+          const grp = dayGroups[dateStr];
+          const groupDiv = document.createElement('div');
+          groupDiv.className = 'day-group';
+
+          const headerDiv = document.createElement('div');
+          headerDiv.className = 'day-header';
+          headerDiv.innerHTML = `<span>📅 ${dateStr} ${dateStr === currentTodayStr ? '(Today)' : ''}</span> <span>Day Subtotal: ${formatINR(grp.total)}</span>`;
+          groupDiv.appendChild(headerDiv);
+
+          grp.items.forEach(exp => {
+            const isOwner = exp.accountId === currentSession.accountId;
+            const ownerName = accountMap[exp.accountId] || (isOwner ? currentSession.username : 'Family');
+            const row = document.createElement('div');
+            row.className = 'expense-row';
+
+            const dispName = exp.itemKey === 'Other' && exp.customItemName ? exp.customItemName : exp.itemKey;
+
+            row.innerHTML = `
+              <div class="expense-info">
+                <div class="item-name">${dispName} <span style="font-size: 0.75rem; font-weight: normal; color: var(--text-muted);">[${exp.category}]</span></div>
+                <div class="item-meta">Qty: ${exp.quantity} ${exp.unit || ''} · Added by ${isOwner ? 'You' : ownerName}</div>
+              </div>
+              <div class="item-cost">${formatINR(exp.cost)}</div>
+              <div class="row-actions">
+                ${isOwner ? `
+                  <button class="btn-action" onclick="openEditModal('${exp.id}')" aria-label="Edit expense" title="Edit">✏️</button>
+                  <button class="btn-action del" onclick="deleteExpense('${exp.id}')" aria-label="Delete expense" title="Delete">🗑️</button>
+                ` : `
+                  <button class="btn-action" disabled title="Only owner can modify">🔒</button>
+                `}
+              </div>
+            `;
+            groupDiv.appendChild(row);
+          });
+
+          expContainer.appendChild(groupDiv);
+        });
+      }
+
+      // Render Calendar
+      renderCalendar(monthExpenses);
+    }
+
+    function renderCalendar(monthExpenses) {
+      const calGrid = document.getElementById('calendar-grid');
+      calGrid.innerHTML = '';
+
+      const firstDay = new Date(viewYear, viewMonth, 1).getDay();
+      const totalDays = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+      const dayMap = {};
+      monthExpenses.forEach(e => {
+        if (!dayMap[e.date]) dayMap[e.date] = { count: 0, cost: 0 };
+        dayMap[e.date].count += 1;
+        dayMap[e.date].cost += e.cost;
+      });
+
+      // Leading padding cells
+      for (let i = 0; i < firstDay; i++) {
+        const emptyCell = document.createElement('div');
+        emptyCell.className = 'cal-cell empty';
+        calGrid.appendChild(emptyCell);
+      }
+
+      // Day cells
+      for (let d = 1; d <= totalDays; d++) {
+        const dStr = `${viewYear}-${String(viewMonth+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+        const hasData = dayMap[dStr];
+        const isSelected = activeDayFilter === dStr;
+        const isToday = currentTodayStr === dStr;
+
+        const cell = document.createElement('div');
+        cell.className = 'cal-cell' + (hasData ? ' has-data' : '') + (isToday ? ' today' : '') + (isSelected ? ' selected' : '');
+        cell.innerHTML = `
+          <div class="cal-day-num">
+            <span>${d}</span>
+            ${isToday ? '<span class="today-tag">TODAY</span>' : ''}
+          </div>
+          ${hasData ? `<div class="cal-day-cost">${formatINR(hasData.cost)}</div><div class="cal-day-count">${hasData.count} items</div>` : ''}
+        `;
+        cell.onclick = () => {
+          activeDayFilter = activeDayFilter === dStr ? null : dStr;
+          setViewTab('list');
+          renderAll();
+        };
+        calGrid.appendChild(cell);
+      }
+    }
+
+    // Run on load
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>

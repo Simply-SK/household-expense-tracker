@@ -1,0 +1,59 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll(['uid', 'purchasedBy', 'itemName', 'category', 'quantity', 'cost', 'date'])
+        && data.uid is string
+        && data.purchasedBy is string && data.purchasedBy.size() <= 50
+        && data.itemName is string && data.itemName.size() <= 100
+        && data.category is string && data.category.size() <= 30
+        && data.quantity is number && data.quantity > 0
+        && data.cost is number && data.cost > 0
+        && data.date is string && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Users Collection: Profiles with display names
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() <= 50;
+      allow update: if isOwner(userId)
+        && request.resource.data.uid == resource.data.uid;
+      allow delete: if false;
+    }
+
+    // Expenses Collection: Household purchases
+    match /expenses/{expenseId} {
+      allow read: if isSignedIn();
+      
+      allow create: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid
+        && isValidExpense(request.resource.data);
+
+      allow update: if isSignedIn()
+        && (resource.data.uid == request.auth.uid)
+        && request.resource.data.uid == resource.data.uid
+        && isValidExpense(request.resource.data);
+
+      allow delete: if isSignedIn()
+        && (resource.data.uid == request.auth.uid);
+    }
+  }
+}
