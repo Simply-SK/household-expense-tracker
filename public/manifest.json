@@ -1,6 +1,6 @@
 {
   "id": "/",
-  "name": "Household Expense Tracker",
+  "name": "Family Expenses",
   "short_name": "FamilyExp",
   "description": "Real-time family household monthly expense tracker with instant cloud sync across all mobile devices.",
   "start_url": "/",

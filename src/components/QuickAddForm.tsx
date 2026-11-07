@@ -11,6 +11,7 @@ import { FIXED_ITEMS } from '../constants.ts';
 import { CategoryName } from '../types.ts';
 import { getTodayDateString } from '../utils/formatters.ts';
 import { db, handleFirestoreError, OperationType } from '../firebase.ts';
+import { useCustomItems, saveCustomItem } from '../hooks/useCustomItems.ts';
 
 interface QuickAddFormProps {
   currentUser: User;
@@ -23,6 +24,8 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
   selectedDate,
   onSuccessToast,
 }) => {
+  // Call the hook at the top of QuickAddForm
+  const { combinedItems } = useCustomItems();
   const [itemKey, setItemKey] = useState<string>(FIXED_ITEMS[0].name);
   const [customItemName, setCustomItemName] = useState<string>('');
   const [quantity, setQuantity] = useState<string>('1');
@@ -39,7 +42,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
     setItemKey(val);
     setError(null);
 
-    const match = FIXED_ITEMS.find((item) => item.name === val);
+    const match = combinedItems.find((item) => item.name === val);
     if (match && val !== 'Other') {
       setUnit(match.suggestedUnit || '');
     } else if (val === 'Other') {
@@ -92,6 +95,10 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
     setIsSaving(true);
 
     try {
+      // If custom item was entered under "Other", save to 'custom_items' so it is remembered
+      if (isOther && customItemName.trim()) {
+        await saveCustomItem(customItemName.trim(), currentUser.uid);
+      }
       // Save directly to Cloud Firestore 'expenses' collection
       await addDoc(collection(db, 'expenses'), {
         uid: currentUser.uid,
@@ -171,7 +178,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
               onChange={handleItemChange}
               className="w-full min-h-[48px] px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-slate-900 focus:bg-white"
             >
-              {FIXED_ITEMS.map((item) => (
+              {combinedItems.map((item) => (
                 <option key={item.name} value={item.name}>
                   {item.name} {item.name !== 'Other' ? `(${item.category})` : ''}
                 </option>

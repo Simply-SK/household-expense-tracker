@@ -2,7 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
-
+import { useCustomItems, saveCustomItem } from '../hooks/useCustomItems.ts';
 import React, { useState } from 'react';
 import { User } from 'firebase/auth';
 import { doc, deleteDoc, updateDoc } from 'firebase/firestore';
@@ -32,6 +32,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
   onClearCategoryFilter,
 }) => {
   // State for confirm delete modal
+  const { combinedItems } = useCustomItems();
   const [expenseToDelete, setExpenseToDelete] = useState<Expense | null>(null);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
 
@@ -91,7 +92,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
   const handleEditItemChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const val = e.target.value;
     setEditItemKey(val);
-    const match = FIXED_ITEMS.find((i) => i.name === val);
+    const match = combinedItems.find((i) => i.name === val);
     if (match && val !== 'Other') {
       setEditUnit(match.suggestedUnit || '');
     } else if (val === 'Other') {
@@ -126,7 +127,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
     }
 
     let category: CategoryName = 'Custom';
-    const foundItem = FIXED_ITEMS.find((i) => i.name === editItemKey);
+    const foundItem = combinedItems.find((i) => i.name === editItemKey);
     if (foundItem) {
       category = foundItem.category;
     }
@@ -135,6 +136,9 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
 
     setIsUpdating(true);
     try {
+      if (editItemKey === 'Other' && editCustomName.trim()) {
+        await saveCustomItem(editCustomName.trim(), currentUser.uid);
+      }
       await updateDoc(doc(db, 'expenses', expenseToEdit.id), {
         itemName: finalItemName,
         itemKey: editItemKey,
@@ -411,7 +415,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
                   onChange={handleEditItemChange}
                   className="w-full min-h-[48px] px-3.5 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
                 >
-                  {FIXED_ITEMS.map((item) => (
+                  {combinedItems.map((item) => (
                     <option key={item.name} value={item.name}>
                       {item.name} {item.name !== 'Other' ? `(${item.category})` : ''}
                     </option>

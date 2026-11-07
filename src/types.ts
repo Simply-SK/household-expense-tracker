@@ -52,3 +52,12 @@ export interface Expense {
   date: string; // Purchase date (YYYY-MM-DD)
   createdAt: any; // Firestore serverTimestamp or Date
 }
+
+export interface CustomItem {
+  id: string;
+  name: string;
+  category: CategoryName;
+  suggestedUnit?: string;
+  createdBy?: string;
+  createdAt?: any;
+}
