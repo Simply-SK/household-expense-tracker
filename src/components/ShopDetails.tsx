@@ -59,14 +59,17 @@ export const ShopDetails: React.FC<ShopDetailsProps> = ({
 
     const shopDisplayName = isGeneralView || !shop ? 'General / Unassigned' : shop.name;
 
-    // Filter month expenses to ONLY this shop (or unassigned if General view)
+    // Filter expenses to the selected month and ONLY this shop (or unassigned if General view)
     const shopExpenses = useMemo(() => {
+        const monthPrefix = `${currentYear}-${String(currentMonthIndex + 1).padStart(2, '0')}`;
         const knownShopIds = new Set(allShops.map((s) => s.id));
+        const monthExpenses = expenses.filter((e) => e.date.startsWith(monthPrefix));
+
         if (isGeneralView || !shop) {
-            return expenses.filter((e) => !e.shopId || !knownShopIds.has(e.shopId));
+            return monthExpenses.filter((e) => !e.shopId || !knownShopIds.has(e.shopId));
         }
-        return expenses.filter((e) => e.shopId === shop.id);
-    }, [expenses, shop, isGeneralView, allShops]);
+        return monthExpenses.filter((e) => e.shopId === shop.id);
+    }, [expenses, shop, isGeneralView, allShops, currentYear, currentMonthIndex]);
 
     // Running total for this shop for the selected month
     const shopMonthTotal = useMemo(
