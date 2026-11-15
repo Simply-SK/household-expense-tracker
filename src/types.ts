@@ -33,6 +33,9 @@ export type CategoryName =
   | 'Personal Care'
   | 'Household'
   | 'Vegetables'
+  | 'Transport (Fuel)'
+  | 'Clothing'
+  | 'Medical'
   | 'Custom';
 
 /**

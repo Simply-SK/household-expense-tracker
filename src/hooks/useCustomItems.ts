@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { collection, onSnapshot, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase.ts';
-import { FIXED_ITEMS } from '../constants.ts';
+import { DROPDOWN_CATEGORY_ORDER, FIXED_ITEMS, getCategoryDisplayName } from '../constants.ts';
 import { CategoryName } from '../types.ts';
 
 export interface DropdownItem {
@@ -11,11 +11,30 @@ export interface DropdownItem {
     isCustom?: boolean;
 }
 
+export interface DropdownItemGroup {
+    category: CategoryName;
+    label: string;
+    items: DropdownItem[];
+}
+
+export const groupItemsByCategory = (items: DropdownItem[]): DropdownItemGroup[] =>
+    DROPDOWN_CATEGORY_ORDER
+        .map((category) => ({
+            category,
+            label: getCategoryDisplayName(category),
+            items: items.filter((item) => item.name !== 'Other' && item.category === category),
+        }))
+        .filter((group) => group.items.length > 0);
+
 /**
  * Normalizes document ID so items like "Brown Bread" and "brown bread"
  * reference the same Firestore document, preventing duplicates.
  */
-export const saveCustomItem = async (rawName: string, uid?: string): Promise<void> => {
+export const saveCustomItem = async (
+    rawName: string,
+    uid?: string,
+    category: CategoryName = 'Custom'
+): Promise<void> => {
     const trimmed = rawName.trim();
     if (!trimmed || trimmed.toLowerCase() === 'other') return;
 
@@ -25,7 +44,7 @@ export const saveCustomItem = async (rawName: string, uid?: string): Promise<voi
         doc(db, 'custom_items', docId),
         {
             name: trimmed,
-            category: 'Custom',
+            category,
             suggestedUnit: 'unit',
             createdBy: uid || null,
             createdAt: serverTimestamp(),

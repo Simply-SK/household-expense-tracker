@@ -11,7 +11,8 @@ import { FIXED_ITEMS } from '../constants.ts';
 import { CategoryName, Shop } from '../types.ts';
 import { getTodayDateString } from '../utils/formatters.ts';
 import { db, handleFirestoreError, OperationType } from '../firebase.ts';
-import { useCustomItems, saveCustomItem } from '../hooks/useCustomItems.ts';
+import { groupItemsByCategory, useCustomItems, saveCustomItem } from '../hooks/useCustomItems.ts';
+import { getCategoryForItem } from '../utils/aiCategorizer.ts';
 
 interface QuickAddFormProps {
   currentUser: User;
@@ -32,6 +33,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
 }) => {
   // Call the hook at the top of QuickAddForm
   const { combinedItems } = useCustomItems();
+  const groupedItems = groupItemsByCategory(combinedItems);
   const [itemKey, setItemKey] = useState<string>(FIXED_ITEMS[0].name);
   const [customItemName, setCustomItemName] = useState<string>('');
   const [quantity, setQuantity] = useState<string>('1');
@@ -106,9 +108,18 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
     setIsSaving(true);
 
     try {
+      if (isOther) {
+        try {
+          category = await getCategoryForItem(finalItemName);
+        } catch (error) {
+          console.error('AI categorization failed; using Custom category:', error);
+          category = 'Custom';
+        }
+      }
+
       // If custom item was entered under "Other", save to 'custom_items' so it is remembered
       if (isOther && customItemName.trim()) {
-        await saveCustomItem(customItemName.trim(), currentUser.uid);
+        await saveCustomItem(customItemName.trim(), currentUser.uid, category);
       }
       // Save directly to Cloud Firestore 'expenses' collection
       await addDoc(collection(db, 'expenses'), {
@@ -190,11 +201,16 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
               onChange={handleItemChange}
               className="w-full min-h-[48px] px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-slate-900 focus:bg-white"
             >
-              {combinedItems.map((item) => (
-                <option key={item.name} value={item.name}>
-                  {item.name} {item.name !== 'Other' ? `(${item.category})` : ''}
-                </option>
+              {groupedItems.map((group) => (
+                <optgroup key={group.category} label={group.label}>
+                  {group.items.map((item) => (
+                    <option key={item.name} value={item.name}>
+                      {item.name} ({group.label})
+                    </option>
+                  ))}
+                </optgroup>
               ))}
+              <option value="Other">Other (enter custom item)</option>
             </select>
           </div>
 

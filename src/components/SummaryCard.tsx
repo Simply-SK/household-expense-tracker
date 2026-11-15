@@ -8,6 +8,7 @@ import { ChevronLeft, ChevronRight, Calendar, ShoppingBag, Layers } from 'lucide
 import { CATEGORIES } from '../constants.ts';
 import { CategoryName, Expense } from '../types.ts';
 import { formatINR, formatMonthName } from '../utils/formatters.ts';
+import { CategoryPieChart } from './CategoryPieChart.tsx';
 
 interface SummaryCardProps {
   currentYear: number;
@@ -192,6 +193,7 @@ export const SummaryCard: React.FC<SummaryCardProps> = ({
             })}
           </div>
         )}
+        <CategoryPieChart expenses={expenses} />
       </div>
     </div>
   );

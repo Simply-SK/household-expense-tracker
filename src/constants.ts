@@ -52,8 +52,29 @@ export const CATEGORIES: CategoryName[] = [
   'Personal Care',
   'Household',
   'Vegetables',
+  'Transport (Fuel)',
+  'Clothing',
+  'Medical',
   'Custom',
 ];
+
+export const DROPDOWN_CATEGORY_ORDER: CategoryName[] = [
+  'Dairy',
+  'Grocery',
+  'Vegetables',
+  'Snacks',
+  'Beverages',
+  'Cleaning',
+  'Personal Care',
+  'Household',
+  'Transport (Fuel)',
+  'Medical',
+  'Clothing',
+  'Custom',
+];
+
+export const getCategoryDisplayName = (category: CategoryName): string =>
+  category === 'Transport (Fuel)' ? 'Transport' : category;
 
 export const CATEGORY_COLORS: Record<
   CategoryName,
@@ -106,6 +127,24 @@ export const CATEGORY_COLORS: Record<
     text: 'text-emerald-700 dark:text-emerald-300',
     border: 'border-emerald-200 dark:border-emerald-900',
     accent: '#059669',
+  },
+  'Transport (Fuel)': {
+    bg: 'bg-cyan-50 dark:bg-cyan-950/40',
+    text: 'text-cyan-700 dark:text-cyan-300',
+    border: 'border-cyan-200 dark:border-cyan-900',
+    accent: '#0891b2',
+  },
+  Clothing: {
+    bg: 'bg-fuchsia-50 dark:bg-fuchsia-950/40',
+    text: 'text-fuchsia-700 dark:text-fuchsia-300',
+    border: 'border-fuchsia-200 dark:border-fuchsia-900',
+    accent: '#c026d3',
+  },
+  Medical: {
+    bg: 'bg-red-50 dark:bg-red-950/40',
+    text: 'text-red-700 dark:text-red-300',
+    border: 'border-red-200 dark:border-red-900',
+    accent: '#dc2626',
   },
   Custom: {
     bg: 'bg-slate-100 dark:bg-slate-800',
