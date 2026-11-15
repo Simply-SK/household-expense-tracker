@@ -5,16 +5,23 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
-import { collection, onSnapshot, doc, getDoc } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  getDoc,
+  onSnapshot,
+} from 'firebase/firestore';
 import {
   WalletCards,
   LogOut,
   Calendar as CalendarIcon,
+  ListFilter,
   Store,
   PlusCircle,
   Users,
   Smartphone,
   AlertTriangle,
+  X,
 } from 'lucide-react';
 import { CategoryName, Expense, Shop, UserProfile } from './types.ts';
 import { ShopManager } from './components/ShopManager.tsx';
@@ -24,12 +31,13 @@ import { formatMonthName, getTodayDateString } from './utils/formatters.ts';
 import { auth, db, isFirebaseConfigured, handleFirestoreError, OperationType } from './firebase.ts';
 import { AuthScreen } from './components/AuthScreen.tsx';
 import { QuickAddForm } from './components/QuickAddForm.tsx';
+import { ExpenseList } from './components/ExpenseList.tsx';
 import { SummaryCard } from './components/SummaryCard.tsx';
 import { CalendarView } from './components/CalendarView.tsx';
 import { Toast, ToastMessage } from './components/Toast.tsx';
 import { PWAInstallPrompt } from './components/PWAInstallPrompt.tsx';
 
-type MobileTab = 'add' | 'shops' | 'calendar' | 'family';
+type MobileTab = 'add' | 'list' | 'calendar' | 'family';
 
 export default function App() {
   // Firebase Auth State
@@ -52,7 +60,7 @@ export default function App() {
   // Filters & Views
   const [selectedDayFilter, setSelectedDayFilter] = useState<string | null>(null);
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<CategoryName | null>(null);
-  const [mobileTab, setMobileTab] = useState<MobileTab>('shops');
+  const [mobileTab, setMobileTab] = useState<MobileTab>('list');
 
   // Notifications
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -192,6 +200,15 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    if (activeShopId === null && window.matchMedia('(max-width: 767px)').matches) {
+      if (selectedDayFilter !== null || selectedCategoryFilter !== null) {
+        setMobileTab('list');
+      }
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [activeShopId, mobileTab, selectedDayFilter, selectedCategoryFilter]);
+
   const handleLogout = async () => {
     try {
       await signOut(auth);
@@ -231,7 +248,7 @@ export default function App() {
     setSelectedYear(curY);
     setSelectedMonthIndex(curM - 1);
     setSelectedDayFilter(todayStr);
-    setMobileTab('shops');
+    setMobileTab('list');
   };
 
   const handleResetToCurrentMonth = () => {
@@ -249,6 +266,44 @@ export default function App() {
     const monthPrefix = `${selectedYear}-${String(selectedMonthIndex + 1).padStart(2, '0')}`;
     return expenses.filter((e) => e.date.startsWith(monthPrefix));
   }, [expenses, selectedYear, selectedMonthIndex]);
+  const isFilteredView =
+    activeShopId === null &&
+    (selectedDayFilter !== null || selectedCategoryFilter !== null);
+  const selectedDayLabel = selectedDayFilter
+    ? (() => {
+        const [year, month, day] = selectedDayFilter.split('-').map(Number);
+        return new Date(year, month - 1, day).toLocaleDateString('en-GB', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        });
+      })()
+    : null;
+  const filteredViewTitle = [
+    selectedCategoryFilter,
+    selectedDayLabel,
+  ].filter(Boolean).join(' · ');
+  const clearFilters = () => {
+    setSelectedDayFilter(null);
+    setSelectedCategoryFilter(null);
+    setMobileTab('list');
+  };
+
+  const mobileSummaryCard = (
+    <section aria-labelledby="mobile-summary-heading">
+      <SummaryCard
+        currentYear={selectedYear}
+        currentMonthIndex={selectedMonthIndex}
+        onPrevMonth={handlePrevMonth}
+        onNextMonth={handleNextMonth}
+        onResetToCurrentMonth={handleResetToCurrentMonth}
+        isCurrentRealMonth={isCurrentRealMonth}
+        expenses={currentMonthExpenses}
+        activeCategoryFilter={selectedCategoryFilter}
+        onSelectCategoryFilter={setSelectedCategoryFilter}
+      />
+    </section>
+  );
 
   const showToast = (text: string, type: 'success' | 'info' | 'error' = 'success') => {
     setToast({
@@ -355,46 +410,11 @@ export default function App() {
           />
         ) : (
           <>
-            {/* Add Shop Manager */}
-            <ShopManager
-              shops={shops}
-              currentMonthExpenses={expenses}
-              currentUser={currentUser}
-              currentYear={selectedYear}
-              currentMonthIndex={selectedMonthIndex}
-              onSelectShop={(shop) => setActiveShopId(shop.id)}
-              onSelectGeneral={() => setActiveShopId('general')}
-              onSuccessToast={(msg) => showToast(msg, 'success')}
-              onErrorToast={(msg) => showToast(msg, 'error')}
-            />
-
-            {/* Add Comparison Chart */}
-            <MonthlyComparisonChart
-              expenses={expenses}
-              shops={shops}
-              selectedYear={selectedYear}
-              selectedMonthIndex={selectedMonthIndex}
-            />
-
-            {/* PWA Install Banner */}
-            <PWAInstallPrompt />
-
-            {/* Sync Error Banner if any */}
-            {syncError && (
-              <div
-                role="alert"
-                className="p-3.5 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-800 flex items-start gap-2.5"
-              >
-                <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-                <div className="flex-1">
-                  <strong className="block font-bold">Cloud Connection Issue</strong>
-                  <span>{syncError}</span>
-                </div>
-              </div>
-            )}
-
-            {/* Desktop View Switcher & Top Month Summary */}
-            <section aria-labelledby="summary-heading">
+            {/* Month Grand Total & Spending by Category */}
+            <section
+              aria-labelledby="summary-heading"
+              className="hidden md:block"
+            >
               <SummaryCard
                 currentYear={selectedYear}
                 currentMonthIndex={selectedMonthIndex}
@@ -407,6 +427,50 @@ export default function App() {
                 onSelectCategoryFilter={setSelectedCategoryFilter}
               />
             </section>
+
+            {/* Add Shop Manager */}
+            <div className="hidden md:block">
+              <ShopManager
+                shops={shops}
+                currentMonthExpenses={expenses}
+                currentUser={currentUser}
+                currentYear={selectedYear}
+                currentMonthIndex={selectedMonthIndex}
+                onSelectShop={(shop) => setActiveShopId(shop.id)}
+                onSelectGeneral={() => setActiveShopId('general')}
+                onSuccessToast={(msg) => showToast(msg, 'success')}
+                onErrorToast={(msg) => showToast(msg, 'error')}
+              />
+            </div>
+
+            {/* Add Comparison Chart */}
+            <div className="hidden md:block">
+              <MonthlyComparisonChart
+                expenses={expenses}
+                shops={shops}
+                selectedYear={selectedYear}
+                selectedMonthIndex={selectedMonthIndex}
+              />
+            </div>
+
+            {/* PWA Install Banner */}
+            <div className="hidden md:block">
+              <PWAInstallPrompt />
+            </div>
+
+            {/* Sync Error Banner if any */}
+            {syncError && (
+              <div
+                role="alert"
+                className="hidden md:flex p-3.5 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-800 items-start gap-2.5"
+              >
+                <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                <div className="flex-1">
+                  <strong className="block font-bold">Cloud Connection Issue</strong>
+                  <span>{syncError}</span>
+                </div>
+              </div>
+            )}
 
             {/* DESKTOP LAYOUT (Split View for large screens) */}
             <div className="hidden md:grid md:grid-cols-12 gap-6 items-start">
@@ -439,22 +503,60 @@ export default function App() {
 
             {/* MOBILE VIEW CONTENT (Controlled by Bottom Navigation Tabs) */}
             <div className="md:hidden space-y-4">
-              {mobileTab === 'add' && (
-                <div className="space-y-4">
-                  <QuickAddForm
+              {isFilteredView ? (
+                <section aria-labelledby="filtered-expenses-heading" className="space-y-4">
+                  <header className="flex items-center justify-between gap-3 p-4 bg-white border border-slate-200 rounded-2xl shadow-xs">
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                        Filtered expenses
+                      </p>
+                      <h1 id="filtered-expenses-heading" className="text-lg font-bold text-slate-900 truncate">
+                        Expenses for {filteredViewTitle}
+                      </h1>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={clearFilters}
+                      className="min-h-[44px] shrink-0 inline-flex items-center gap-1.5 px-3 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+                    >
+                      <X className="w-4 h-4" aria-hidden="true" />
+                      <span>Clear filter</span>
+                    </button>
+                  </header>
+                  <ExpenseList
+                    expenses={currentMonthExpenses}
                     currentUser={currentUser}
                     shops={shops}
-                    selectedDate={selectedDayFilter || todayStr}
-                    onSuccessToast={(msg) => {
-                      showToast(msg, 'success');
-                      setMobileTab('shops'); // Return to the shop dashboard after adding
-                    }}
+                    onToast={showToast}
+                    selectedDayFilter={selectedDayFilter}
+                    onClearDayFilter={() => setSelectedDayFilter(null)}
+                    selectedCategoryFilter={selectedCategoryFilter}
+                    onClearCategoryFilter={() => setSelectedCategoryFilter(null)}
                   />
-                </div>
-              )}
-
-              {mobileTab === 'calendar' && (
-                <div className="space-y-4">
+                </section>
+              ) : mobileTab === 'list' ? (
+                <>
+                  <ShopManager
+                    shops={shops}
+                    currentMonthExpenses={expenses}
+                    currentUser={currentUser}
+                    currentYear={selectedYear}
+                    currentMonthIndex={selectedMonthIndex}
+                    onSelectShop={(shop) => setActiveShopId(shop.id)}
+                    onSelectGeneral={() => setActiveShopId('general')}
+                    onSuccessToast={(msg) => showToast(msg, 'success')}
+                    onErrorToast={(msg) => showToast(msg, 'error')}
+                  />
+                  <MonthlyComparisonChart
+                    expenses={expenses}
+                    shops={shops}
+                    selectedYear={selectedYear}
+                    selectedMonthIndex={selectedMonthIndex}
+                  />
+                  {mobileSummaryCard}
+                </>
+              ) : mobileTab === 'calendar' ? (
+                <>
                   <CalendarView
                     currentYear={selectedYear}
                     currentMonthIndex={selectedMonthIndex}
@@ -464,60 +566,72 @@ export default function App() {
                     onJumpToToday={handleJumpToToday}
                     expenses={currentMonthExpenses}
                     selectedDayFilter={selectedDayFilter}
-                    onSelectDayFilter={(dateStr) => {
-                      setSelectedDayFilter(dateStr);
-                      setMobileTab('shops');
-                    }}
+                    onSelectDayFilter={setSelectedDayFilter}
                     onClearDayFilter={() => setSelectedDayFilter(null)}
                   />
-                </div>
-              )}
+                  {mobileSummaryCard}
+                </>
+              ) : mobileTab === 'add' ? (
+                <>
+                  <QuickAddForm
+                    currentUser={currentUser}
+                    shops={shops}
+                    selectedDate={selectedDayFilter || todayStr}
+                    onSuccessToast={(msg) => {
+                      showToast(msg, 'success');
+                      setMobileTab('list');
+                    }}
+                  />
+                  {mobileSummaryCard}
+                </>
+              ) : (
+                <>
+                  <div className="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-xs space-y-4 text-xs">
+                    <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                      <Users className="w-5 h-5 text-slate-800" />
+                      <span>Family Member & Cloud Profile</span>
+                    </h3>
 
-              {mobileTab === 'family' && (
-                <div className="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-xs space-y-4 text-xs">
-                  <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                    <Users className="w-5 h-5 text-slate-800" />
-                    <span>Family Member & Cloud Profile</span>
-                  </h3>
+                    <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 space-y-2">
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Your Name:</span>
+                        <strong className="text-slate-900">{displayName}</strong>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Email:</span>
+                        <span className="text-slate-900 font-mono text-[11px]">{currentUser.email}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Sync Status:</span>
+                        <span className="text-emerald-700 font-bold flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                          Cloud Synced
+                        </span>
+                      </div>
+                    </div>
 
-                  <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 space-y-2">
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Your Name:</span>
-                      <strong className="text-slate-900">{displayName}</strong>
+                    <div className="p-4 bg-sky-50 rounded-2xl border border-sky-100 space-y-2 text-sky-950">
+                      <div className="flex items-center gap-2 font-bold text-sm">
+                        <Smartphone className="w-4 h-4 text-sky-600" />
+                        <span>How Family Sync Works</span>
+                      </div>
+                      <p className="text-[11px] leading-relaxed text-sky-900">
+                        Every family member can install this PWA on their phone (Android or iPhone) and sign in.
+                        When anyone logs a purchase, it appears instantly on everyone's screen in real time!
+                      </p>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Email:</span>
-                      <span className="text-slate-900 font-mono text-[11px]">{currentUser.email}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Sync Status:</span>
-                      <span className="text-emerald-700 font-bold flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                        Cloud Synced
-                      </span>
-                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="w-full min-h-[48px] py-2.5 px-4 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold rounded-xl border border-rose-200 transition-colors flex items-center justify-center gap-2 text-xs"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      <span>Log Out of Family Account</span>
+                    </button>
                   </div>
-
-                  <div className="p-4 bg-sky-50 rounded-2xl border border-sky-100 space-y-2 text-sky-950">
-                    <div className="flex items-center gap-2 font-bold text-sm">
-                      <Smartphone className="w-4 h-4 text-sky-600" />
-                      <span>How Family Sync Works</span>
-                    </div>
-                    <p className="text-[11px] leading-relaxed text-sky-900">
-                      Every family member can install this PWA on their phone (Android or iPhone) and sign in.
-                      When anyone logs a purchase, it appears instantly on everyone's screen in real time!
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="w-full min-h-[48px] py-2.5 px-4 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold rounded-xl border border-rose-200 transition-colors flex items-center justify-center gap-2 text-xs"
-                  >
-                    <LogOut className="w-4 h-4" />
-                    <span>Log Out of Family Account</span>
-                  </button>
-                </div>
+                  {mobileSummaryCard}
+                </>
               )}
             </div>
           </>
@@ -530,18 +644,18 @@ export default function App() {
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-lg px-2 py-1.5 pb-safe"
       >
         <div className="grid grid-cols-4 items-center max-w-md mx-auto">
-          {/* Tab 1: Shop Dashboard */}
+          {/* Tab 1: Shop Dashboard or Filtered Expenses */}
           <button
             type="button"
             onClick={() => {
               setActiveShopId(null);
-              setMobileTab('shops');
+              setMobileTab('list');
             }}
-            className={`min-h-[48px] flex flex-col items-center justify-center transition-colors ${mobileTab === 'shops' ? 'text-slate-900 font-bold' : 'text-slate-500 hover:text-slate-800'
+            className={`min-h-[48px] flex flex-col items-center justify-center transition-colors ${mobileTab === 'list' ? 'text-slate-900 font-bold' : 'text-slate-500 hover:text-slate-800'
               }`}
           >
-            <Store className="w-5 h-5" />
-            <span className="text-[10px] mt-0.5">Shops</span>
+            {isFilteredView ? <ListFilter className="w-5 h-5" /> : <Store className="w-5 h-5" />}
+            <span className="text-[10px] mt-0.5">{isFilteredView ? 'Results' : 'Shops'}</span>
           </button>
 
           {/* Tab 2: Calendar */}
@@ -549,6 +663,7 @@ export default function App() {
             type="button"
             onClick={() => {
               setActiveShopId(null);
+              clearFilters();
               setMobileTab('calendar');
             }}
             className={`min-h-[48px] flex flex-col items-center justify-center transition-colors ${mobileTab === 'calendar' ? 'text-slate-900 font-bold' : 'text-slate-500 hover:text-slate-800'
@@ -563,6 +678,7 @@ export default function App() {
             type="button"
             onClick={() => {
               setActiveShopId(null);
+              clearFilters();
               setMobileTab('add');
             }}
             className={`min-h-[48px] flex flex-col items-center justify-center transition-colors ${mobileTab === 'add' ? 'text-slate-900 font-bold' : 'text-slate-500 hover:text-slate-800'
@@ -579,6 +695,7 @@ export default function App() {
             type="button"
             onClick={() => {
               setActiveShopId(null);
+              clearFilters();
               setMobileTab('family');
             }}
             className={`min-h-[48px] flex flex-col items-center justify-center transition-colors ${mobileTab === 'family' ? 'text-slate-900 font-bold' : 'text-slate-500 hover:text-slate-800'
