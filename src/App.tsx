@@ -5,30 +5,31 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
-import { collection, onSnapshot, query, doc, getDoc } from 'firebase/firestore';
+import { collection, onSnapshot, doc, getDoc } from 'firebase/firestore';
 import {
   WalletCards,
   LogOut,
   Calendar as CalendarIcon,
-  ListFilter,
+  Store,
   PlusCircle,
   Users,
   Smartphone,
   AlertTriangle,
-  RefreshCw,
 } from 'lucide-react';
-import { CategoryName, Expense, UserProfile } from './types.ts';
+import { CategoryName, Expense, Shop, UserProfile } from './types.ts';
+import { ShopManager } from './components/ShopManager.tsx';
+import { ShopDetails } from './components/ShopDetails.tsx';
+import { MonthlyComparisonChart } from './components/MonthlyComparisonChart.tsx';
 import { formatMonthName, getTodayDateString } from './utils/formatters.ts';
 import { auth, db, isFirebaseConfigured, handleFirestoreError, OperationType } from './firebase.ts';
 import { AuthScreen } from './components/AuthScreen.tsx';
 import { QuickAddForm } from './components/QuickAddForm.tsx';
 import { SummaryCard } from './components/SummaryCard.tsx';
-import { ExpenseList } from './components/ExpenseList.tsx';
 import { CalendarView } from './components/CalendarView.tsx';
 import { Toast, ToastMessage } from './components/Toast.tsx';
 import { PWAInstallPrompt } from './components/PWAInstallPrompt.tsx';
 
-type MobileTab = 'add' | 'list' | 'calendar' | 'family';
+type MobileTab = 'add' | 'shops' | 'calendar' | 'family';
 
 export default function App() {
   // Firebase Auth State
@@ -38,7 +39,6 @@ export default function App() {
 
   // Firestore Real-Time Expenses
   const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [expensesLoading, setExpensesLoading] = useState<boolean>(true);
   const [syncError, setSyncError] = useState<string | null>(null);
 
   // Present Day Tracking (auto-updates when clock passes midnight or device wakes up)
@@ -52,18 +52,19 @@ export default function App() {
   // Filters & Views
   const [selectedDayFilter, setSelectedDayFilter] = useState<string | null>(null);
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<CategoryName | null>(null);
-  const [mobileTab, setMobileTab] = useState<MobileTab>('list');
+  const [mobileTab, setMobileTab] = useState<MobileTab>('shops');
 
   // Notifications
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [showConfigModal, setShowConfigModal] = useState<boolean>(false);
+  const [shops, setShops] = useState<Shop[]>([]);
+  const [activeShopId, setActiveShopId] = useState<string | null>(null);
 
   // 1. Firebase Auth listener with persistent login
   useEffect(() => {
     const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
       setCurrentUser(user);
       if (user) {
-        // Fetch or listen to user profile in 'users' collection
         try {
           const userDoc = await getDoc(doc(db, 'users', user.uid));
           if (userDoc.exists()) {
@@ -92,7 +93,6 @@ export default function App() {
   useEffect(() => {
     if (!currentUser) return;
 
-    setExpensesLoading(true);
     setSyncError(null);
 
     // Listen to the entire expenses collection in real-time
@@ -113,16 +113,15 @@ export default function App() {
             quantity: Number(data.quantity) || 1,
             unit: data.unit || undefined,
             cost: Number(data.cost) || 0,
+            shopId: data.shopId || undefined,
             date: data.date || getTodayDateString(),
             createdAt: data.createdAt,
           });
         });
         setExpenses(loaded);
-        setExpensesLoading(false);
       },
       (error) => {
         console.error('Firestore real-time sync failed:', error);
-        setExpensesLoading(false);
         setSyncError(
           error.message?.includes('Missing or insufficient permissions')
             ? 'Access denied by Firestore security rules. Please ensure rules are published.'
@@ -130,11 +129,30 @@ export default function App() {
         );
         try {
           handleFirestoreError(error, OperationType.LIST, 'expenses');
-        } catch (_) {}
+        } catch (_) { }
       }
     );
 
-    return () => unsubscribeExpenses();
+    // Listen to the shops collection in real-time
+    const unsubscribeShops = onSnapshot(collection(db, 'shops'), (snapshot) => {
+      const loadedShops: Shop[] = [];
+      snapshot.forEach((d) => {
+        const data = d.data();
+        loadedShops.push({
+          id: d.id,
+          name: data.name || 'Unnamed Shop',
+          createdAt: data.createdAt,
+          createdBy: data.createdBy,
+        });
+      });
+      loadedShops.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+      setShops(loadedShops);
+    });
+
+    return () => {
+      unsubscribeExpenses();
+      unsubscribeShops();
+    };
   }, [currentUser]);
 
   // 3. Automatic Midnight Rollover & Date Tracking
@@ -177,6 +195,7 @@ export default function App() {
   const handleLogout = async () => {
     try {
       await signOut(auth);
+      setActiveShopId(null);
       setToast({
         id: `toast_${Date.now()}`,
         type: 'info',
@@ -212,7 +231,7 @@ export default function App() {
     setSelectedYear(curY);
     setSelectedMonthIndex(curM - 1);
     setSelectedDayFilter(todayStr);
-    setMobileTab('list');
+    setMobileTab('shops');
   };
 
   const handleResetToCurrentMonth = () => {
@@ -317,178 +336,192 @@ export default function App() {
 
       {/* Main Content Area */}
       <main className="max-w-6xl mx-auto px-3.5 sm:px-6 pt-4 space-y-5">
-        {/* PWA Install Banner */}
-        <PWAInstallPrompt />
-
-        {/* Sync Error Banner if any */}
-        {syncError && (
-          <div
-            role="alert"
-            className="p-3.5 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-800 flex items-start gap-2.5"
-          >
-            <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-            <div className="flex-1">
-              <strong className="block font-bold">Cloud Connection Issue</strong>
-              <span>{syncError}</span>
-            </div>
-          </div>
-        )}
-
-        {/* Desktop View Switcher & Top Month Summary */}
-        <section aria-labelledby="summary-heading">
-          <SummaryCard
+        {activeShopId !== null ? (
+          <ShopDetails
+            shop={shops.find((s) => s.id === activeShopId) || null}
+            isGeneralView={activeShopId === 'general'}
+            allShops={shops}
+            expenses={expenses}
+            currentUser={currentUser}
             currentYear={selectedYear}
             currentMonthIndex={selectedMonthIndex}
+            todayStr={todayStr}
+            isCurrentRealMonth={isCurrentRealMonth}
             onPrevMonth={handlePrevMonth}
             onNextMonth={handleNextMonth}
             onResetToCurrentMonth={handleResetToCurrentMonth}
-            isCurrentRealMonth={isCurrentRealMonth}
-            expenses={currentMonthExpenses}
-            activeCategoryFilter={selectedCategoryFilter}
-            onSelectCategoryFilter={setSelectedCategoryFilter}
+            onBack={() => setActiveShopId(null)}
+            onToast={showToast}
           />
-        </section>
-
-        {/* DESKTOP LAYOUT (Split View for large screens) */}
-        <div className="hidden md:grid md:grid-cols-12 gap-6 items-start">
-          {/* Left Column: Quick Add + List */}
-          <div className="md:col-span-7 space-y-6">
-            <QuickAddForm
+        ) : (
+          <>
+            {/* Add Shop Manager */}
+            <ShopManager
+              shops={shops}
+              currentMonthExpenses={expenses}
               currentUser={currentUser}
-              selectedDate={selectedDayFilter || todayStr}
-              onSuccessToast={(msg) => showToast(msg, 'success')}
-            />
-
-            <ExpenseList
-              expenses={currentMonthExpenses}
-              currentUser={currentUser}
-              onToast={showToast}
-              selectedDayFilter={selectedDayFilter}
-              onClearDayFilter={() => setSelectedDayFilter(null)}
-              selectedCategoryFilter={selectedCategoryFilter}
-              onClearCategoryFilter={() => setSelectedCategoryFilter(null)}
-            />
-          </div>
-
-          {/* Right Column: Calendar View Sticky */}
-          <div className="md:col-span-5 sticky top-20">
-            <CalendarView
               currentYear={selectedYear}
               currentMonthIndex={selectedMonthIndex}
-              todayStr={todayStr}
-              onPrevMonth={handlePrevMonth}
-              onNextMonth={handleNextMonth}
-              onJumpToToday={handleJumpToToday}
-              expenses={currentMonthExpenses}
-              selectedDayFilter={selectedDayFilter}
-              onSelectDayFilter={(dateStr) => setSelectedDayFilter(dateStr)}
-              onClearDayFilter={() => setSelectedDayFilter(null)}
+              onSelectShop={(shop) => setActiveShopId(shop.id)}
+              onSelectGeneral={() => setActiveShopId('general')}
+              onSuccessToast={(msg) => showToast(msg, 'success')}
+              onErrorToast={(msg) => showToast(msg, 'error')}
             />
-          </div>
-        </div>
 
-        {/* MOBILE VIEW CONTENT (Controlled by Bottom Navigation Tabs) */}
-        <div className="md:hidden space-y-4">
-          {mobileTab === 'add' && (
-            <div className="space-y-4">
-              <QuickAddForm
-                currentUser={currentUser}
-                selectedDate={selectedDayFilter || todayStr}
-                onSuccessToast={(msg) => {
-                  showToast(msg, 'success');
-                  setMobileTab('list'); // Switch back to list after adding
-                }}
-              />
-            </div>
-          )}
+            {/* Add Comparison Chart */}
+            <MonthlyComparisonChart
+              expenses={expenses}
+              shops={shops}
+              selectedYear={selectedYear}
+              selectedMonthIndex={selectedMonthIndex}
+            />
 
-          {mobileTab === 'list' && (
-            <div className="space-y-4">
-              {expensesLoading && (
-                <div className="p-8 text-center bg-white rounded-2xl border border-slate-200 text-xs text-slate-500 flex items-center justify-center gap-2">
-                  <RefreshCw className="w-4 h-4 animate-spin text-slate-600" />
-                  <span>Syncing expenses from family cloud...</span>
+            {/* PWA Install Banner */}
+            <PWAInstallPrompt />
+
+            {/* Sync Error Banner if any */}
+            {syncError && (
+              <div
+                role="alert"
+                className="p-3.5 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-800 flex items-start gap-2.5"
+              >
+                <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                <div className="flex-1">
+                  <strong className="block font-bold">Cloud Connection Issue</strong>
+                  <span>{syncError}</span>
                 </div>
-              )}
-              <ExpenseList
-                expenses={currentMonthExpenses}
-                currentUser={currentUser}
-                onToast={showToast}
-                selectedDayFilter={selectedDayFilter}
-                onClearDayFilter={() => setSelectedDayFilter(null)}
-                selectedCategoryFilter={selectedCategoryFilter}
-                onClearCategoryFilter={() => setSelectedCategoryFilter(null)}
-              />
-            </div>
-          )}
+              </div>
+            )}
 
-          {mobileTab === 'calendar' && (
-            <div className="space-y-4">
-              <CalendarView
+            {/* Desktop View Switcher & Top Month Summary */}
+            <section aria-labelledby="summary-heading">
+              <SummaryCard
                 currentYear={selectedYear}
                 currentMonthIndex={selectedMonthIndex}
-                todayStr={todayStr}
                 onPrevMonth={handlePrevMonth}
                 onNextMonth={handleNextMonth}
-                onJumpToToday={handleJumpToToday}
+                onResetToCurrentMonth={handleResetToCurrentMonth}
+                isCurrentRealMonth={isCurrentRealMonth}
                 expenses={currentMonthExpenses}
-                selectedDayFilter={selectedDayFilter}
-                onSelectDayFilter={(dateStr) => {
-                  setSelectedDayFilter(dateStr);
-                  setMobileTab('list');
-                }}
-                onClearDayFilter={() => setSelectedDayFilter(null)}
+                activeCategoryFilter={selectedCategoryFilter}
+                onSelectCategoryFilter={setSelectedCategoryFilter}
               />
-            </div>
-          )}
+            </section>
 
-          {mobileTab === 'family' && (
-            <div className="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-xs space-y-4 text-xs">
-              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <Users className="w-5 h-5 text-slate-800" />
-                <span>Family Member & Cloud Profile</span>
-              </h3>
-
-              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 space-y-2">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Your Name:</span>
-                  <strong className="text-slate-900">{displayName}</strong>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Email:</span>
-                  <span className="text-slate-900 font-mono text-[11px]">{currentUser.email}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Sync Status:</span>
-                  <span className="text-emerald-700 font-bold flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                    Cloud Synced
-                  </span>
-                </div>
+            {/* DESKTOP LAYOUT (Split View for large screens) */}
+            <div className="hidden md:grid md:grid-cols-12 gap-6 items-start">
+              {/* Left Column: Quick Add */}
+              <div className="md:col-span-7 space-y-6">
+                <QuickAddForm
+                  currentUser={currentUser}
+                  shops={shops}
+                  selectedDate={selectedDayFilter || todayStr}
+                  onSuccessToast={(msg) => showToast(msg, 'success')}
+                />
               </div>
 
-              <div className="p-4 bg-sky-50 rounded-2xl border border-sky-100 space-y-2 text-sky-950">
-                <div className="flex items-center gap-2 font-bold text-sm">
-                  <Smartphone className="w-4 h-4 text-sky-600" />
-                  <span>How Family Sync Works</span>
-                </div>
-                <p className="text-[11px] leading-relaxed text-sky-900">
-                  Every family member can install this PWA on their phone (Android or iPhone) and sign in.
-                  When anyone logs a purchase, it appears instantly on everyone's screen in real time!
-                </p>
+              {/* Right Column: Calendar View Sticky */}
+              <div className="md:col-span-5 sticky top-20">
+                <CalendarView
+                  currentYear={selectedYear}
+                  currentMonthIndex={selectedMonthIndex}
+                  todayStr={todayStr}
+                  onPrevMonth={handlePrevMonth}
+                  onNextMonth={handleNextMonth}
+                  onJumpToToday={handleJumpToToday}
+                  expenses={currentMonthExpenses}
+                  selectedDayFilter={selectedDayFilter}
+                  onSelectDayFilter={(dateStr) => setSelectedDayFilter(dateStr)}
+                  onClearDayFilter={() => setSelectedDayFilter(null)}
+                />
               </div>
-
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="w-full min-h-[48px] py-2.5 px-4 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold rounded-xl border border-rose-200 transition-colors flex items-center justify-center gap-2 text-xs"
-              >
-                <LogOut className="w-4 h-4" />
-                <span>Log Out of Family Account</span>
-              </button>
             </div>
-          )}
-        </div>
+
+            {/* MOBILE VIEW CONTENT (Controlled by Bottom Navigation Tabs) */}
+            <div className="md:hidden space-y-4">
+              {mobileTab === 'add' && (
+                <div className="space-y-4">
+                  <QuickAddForm
+                    currentUser={currentUser}
+                    shops={shops}
+                    selectedDate={selectedDayFilter || todayStr}
+                    onSuccessToast={(msg) => {
+                      showToast(msg, 'success');
+                      setMobileTab('shops'); // Return to the shop dashboard after adding
+                    }}
+                  />
+                </div>
+              )}
+
+              {mobileTab === 'calendar' && (
+                <div className="space-y-4">
+                  <CalendarView
+                    currentYear={selectedYear}
+                    currentMonthIndex={selectedMonthIndex}
+                    todayStr={todayStr}
+                    onPrevMonth={handlePrevMonth}
+                    onNextMonth={handleNextMonth}
+                    onJumpToToday={handleJumpToToday}
+                    expenses={currentMonthExpenses}
+                    selectedDayFilter={selectedDayFilter}
+                    onSelectDayFilter={(dateStr) => {
+                      setSelectedDayFilter(dateStr);
+                      setMobileTab('shops');
+                    }}
+                    onClearDayFilter={() => setSelectedDayFilter(null)}
+                  />
+                </div>
+              )}
+
+              {mobileTab === 'family' && (
+                <div className="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-xs space-y-4 text-xs">
+                  <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <Users className="w-5 h-5 text-slate-800" />
+                    <span>Family Member & Cloud Profile</span>
+                  </h3>
+
+                  <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 space-y-2">
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Your Name:</span>
+                      <strong className="text-slate-900">{displayName}</strong>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Email:</span>
+                      <span className="text-slate-900 font-mono text-[11px]">{currentUser.email}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Sync Status:</span>
+                      <span className="text-emerald-700 font-bold flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                        Cloud Synced
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="p-4 bg-sky-50 rounded-2xl border border-sky-100 space-y-2 text-sky-950">
+                    <div className="flex items-center gap-2 font-bold text-sm">
+                      <Smartphone className="w-4 h-4 text-sky-600" />
+                      <span>How Family Sync Works</span>
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-sky-900">
+                      Every family member can install this PWA on their phone (Android or iPhone) and sign in.
+                      When anyone logs a purchase, it appears instantly on everyone's screen in real time!
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full min-h-[48px] py-2.5 px-4 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold rounded-xl border border-rose-200 transition-colors flex items-center justify-center gap-2 text-xs"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    <span>Log Out of Family Account</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </>
+        )}
       </main>
 
       {/* 2. STICKY BOTTOM NAVIGATION BAR (Mobile-First Ergonomics) */}
@@ -497,25 +530,29 @@ export default function App() {
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-lg px-2 py-1.5 pb-safe"
       >
         <div className="grid grid-cols-4 items-center max-w-md mx-auto">
-          {/* Tab 1: Expense List */}
+          {/* Tab 1: Shop Dashboard */}
           <button
             type="button"
-            onClick={() => setMobileTab('list')}
-            className={`min-h-[48px] flex flex-col items-center justify-center transition-colors ${
-              mobileTab === 'list' ? 'text-slate-900 font-bold' : 'text-slate-500 hover:text-slate-800'
-            }`}
+            onClick={() => {
+              setActiveShopId(null);
+              setMobileTab('shops');
+            }}
+            className={`min-h-[48px] flex flex-col items-center justify-center transition-colors ${mobileTab === 'shops' ? 'text-slate-900 font-bold' : 'text-slate-500 hover:text-slate-800'
+              }`}
           >
-            <ListFilter className="w-5 h-5" />
-            <span className="text-[10px] mt-0.5">Expenses</span>
+            <Store className="w-5 h-5" />
+            <span className="text-[10px] mt-0.5">Shops</span>
           </button>
 
           {/* Tab 2: Calendar */}
           <button
             type="button"
-            onClick={() => setMobileTab('calendar')}
-            className={`min-h-[48px] flex flex-col items-center justify-center transition-colors ${
-              mobileTab === 'calendar' ? 'text-slate-900 font-bold' : 'text-slate-500 hover:text-slate-800'
-            }`}
+            onClick={() => {
+              setActiveShopId(null);
+              setMobileTab('calendar');
+            }}
+            className={`min-h-[48px] flex flex-col items-center justify-center transition-colors ${mobileTab === 'calendar' ? 'text-slate-900 font-bold' : 'text-slate-500 hover:text-slate-800'
+              }`}
           >
             <CalendarIcon className="w-5 h-5" />
             <span className="text-[10px] mt-0.5">Calendar</span>
@@ -524,10 +561,12 @@ export default function App() {
           {/* Tab 3: Quick Add (Prominent Action) */}
           <button
             type="button"
-            onClick={() => setMobileTab('add')}
-            className={`min-h-[48px] flex flex-col items-center justify-center transition-colors ${
-              mobileTab === 'add' ? 'text-slate-900 font-bold' : 'text-slate-500 hover:text-slate-800'
-            }`}
+            onClick={() => {
+              setActiveShopId(null);
+              setMobileTab('add');
+            }}
+            className={`min-h-[48px] flex flex-col items-center justify-center transition-colors ${mobileTab === 'add' ? 'text-slate-900 font-bold' : 'text-slate-500 hover:text-slate-800'
+              }`}
           >
             <div className="w-7 h-7 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-xs">
               <PlusCircle className="w-4 h-4" />
@@ -538,10 +577,12 @@ export default function App() {
           {/* Tab 4: Family & PWA */}
           <button
             type="button"
-            onClick={() => setMobileTab('family')}
-            className={`min-h-[48px] flex flex-col items-center justify-center transition-colors ${
-              mobileTab === 'family' ? 'text-slate-900 font-bold' : 'text-slate-500 hover:text-slate-800'
-            }`}
+            onClick={() => {
+              setActiveShopId(null);
+              setMobileTab('family');
+            }}
+            className={`min-h-[48px] flex flex-col items-center justify-center transition-colors ${mobileTab === 'family' ? 'text-slate-900 font-bold' : 'text-slate-500 hover:text-slate-800'
+              }`}
           >
             <Users className="w-5 h-5" />
             <span className="text-[10px] mt-0.5">Family</span>

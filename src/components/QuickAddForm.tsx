@@ -6,9 +6,9 @@
 import React, { useState } from 'react';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { User } from 'firebase/auth';
-import { PlusCircle, AlertCircle } from 'lucide-react';
+import { PlusCircle, AlertCircle, Store } from 'lucide-react';
 import { FIXED_ITEMS } from '../constants.ts';
-import { CategoryName } from '../types.ts';
+import { CategoryName, Shop } from '../types.ts';
 import { getTodayDateString } from '../utils/formatters.ts';
 import { db, handleFirestoreError, OperationType } from '../firebase.ts';
 import { useCustomItems, saveCustomItem } from '../hooks/useCustomItems.ts';
@@ -16,12 +16,18 @@ import { useCustomItems, saveCustomItem } from '../hooks/useCustomItems.ts';
 interface QuickAddFormProps {
   currentUser: User;
   selectedDate?: string;
+  fixedShopId?: string;
+  fixedShopName?: string;
+  shops?: Shop[];
   onSuccessToast?: (msg: string) => void;
 }
 
 export const QuickAddForm: React.FC<QuickAddFormProps> = ({
   currentUser,
   selectedDate,
+  fixedShopId,
+  fixedShopName,
+  shops = [],
   onSuccessToast,
 }) => {
   // Call the hook at the top of QuickAddForm
@@ -32,6 +38,11 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
   const [unit, setUnit] = useState<string>(FIXED_ITEMS[0].suggestedUnit || 'ltr');
   const [cost, setCost] = useState<string>('');
   const [date, setDate] = useState<string>(selectedDate || getTodayDateString());
+
+  // Shop states
+  const [selectedShopId, setSelectedShopId] = useState<string>(fixedShopId || '');
+  const effectiveShopId = fixedShopId !== undefined ? fixedShopId : selectedShopId;
+
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState<boolean>(false);
 
@@ -111,6 +122,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
         unit: unit.trim() || null,
         cost: Math.round(parsedCost * 100) / 100,
         date,
+        shopId: effectiveShopId || null, // <-- NEW: Saves to shop
         createdAt: serverTimestamp(),
       });
 
@@ -201,13 +213,13 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
                 required
                 value={customItemName}
                 onChange={(e) => setCustomItemName(e.target.value)}
-                placeholder="e.g. Bread, Paneer, Snacks"
+                placeholder="e.g. Bread, Paneer"
                 className="w-full min-h-[48px] px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900"
               />
             </div>
           )}
 
-          {/* Quantity & Unit with inputMode="decimal" for mobile numeric keyboard */}
+          {/* Quantity & Unit */}
           <div className={isOther ? 'sm:col-span-5' : 'sm:col-span-4'}>
             <div className="grid grid-cols-2 gap-2">
               <div>
@@ -249,7 +261,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
             </div>
           </div>
 
-          {/* Cost in INR with inputMode="decimal" */}
+          {/* Cost in INR */}
           <div className={isOther ? 'sm:col-span-4' : 'sm:col-span-3'}>
             <label
               htmlFor="expense-cost"
@@ -294,8 +306,38 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
             />
           </div>
 
+          {/* Shop Selection or Locked Badge */}
+          <div className="sm:col-span-12">
+            {fixedShopName ? (
+              <div className="flex items-center gap-2 p-3 bg-slate-100 rounded-xl border border-slate-200">
+                <Store className="w-4 h-4 text-slate-600" />
+                <span className="text-xs text-slate-500 font-medium">Logging to:</span>
+                <span className="text-sm font-bold text-slate-900">{fixedShopName}</span>
+              </div>
+            ) : (
+              fixedShopId === undefined && shops && shops.length > 0 && (
+                <div>
+                  <label htmlFor="expense-shop-select" className="block text-xs font-semibold text-slate-700 mb-1">
+                    Shop (Optional)
+                  </label>
+                  <select
+                    id="expense-shop-select"
+                    value={selectedShopId}
+                    onChange={(e) => setSelectedShopId(e.target.value)}
+                    className="w-full min-h-[48px] px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                  >
+                    <option value="">General / Unassigned</option>
+                    {shops.map((s) => (
+                      <option key={s.id} value={s.id}>{s.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )
+            )}
+          </div>
+
           {/* Submit Button */}
-          <div className={isOther ? 'sm:col-span-4 flex items-end' : 'sm:col-span-12 sm:flex sm:justify-end'}>
+          <div className="sm:col-span-12 flex justify-end mt-2">
             <button
               type="submit"
               disabled={isSaving}

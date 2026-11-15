@@ -6,8 +6,8 @@ import { useCustomItems, saveCustomItem } from '../hooks/useCustomItems.ts';
 import React, { useState } from 'react';
 import { User } from 'firebase/auth';
 import { doc, deleteDoc, updateDoc } from 'firebase/firestore';
-import { Trash2, Pencil, Lock, Tag, UserCheck, CalendarDays, X, Check, AlertCircle } from 'lucide-react';
-import { CategoryName, Expense } from '../types.ts';
+import { Trash2, Pencil, Lock, Tag, UserCheck, CalendarDays, X, Check, AlertCircle, Store } from 'lucide-react';
+import { CategoryName, Expense, Shop } from '../types.ts';
 import { formatFriendlyDate, formatINR, sanitizeText } from '../utils/formatters.ts';
 import { CATEGORY_COLORS, FIXED_ITEMS } from '../constants.ts';
 import { db, handleFirestoreError, OperationType } from '../firebase.ts';
@@ -15,6 +15,7 @@ import { db, handleFirestoreError, OperationType } from '../firebase.ts';
 interface ExpenseListProps {
   expenses: Expense[];
   currentUser: User;
+  shops?: Shop[]; // <-- NEW
   onToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
   selectedDayFilter: string | null;
   onClearDayFilter: () => void;
@@ -25,6 +26,7 @@ interface ExpenseListProps {
 export const ExpenseList: React.FC<ExpenseListProps> = ({
   expenses,
   currentUser,
+  shops = [], // <-- NEW
   onToast,
   selectedDayFilter,
   onClearDayFilter,
@@ -44,6 +46,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
   const [editUnit, setEditUnit] = useState<string>('');
   const [editCost, setEditCost] = useState<string>('');
   const [editDate, setEditDate] = useState<string>('');
+  const [editShopId, setEditShopId] = useState<string>(''); // <-- NEW
   const [editError, setEditError] = useState<string | null>(null);
   const [isUpdating, setIsUpdating] = useState<boolean>(false);
 
@@ -86,6 +89,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
     setEditUnit(item.unit || '');
     setEditCost(String(item.cost));
     setEditDate(item.date);
+    setEditShopId(item.shopId || ''); // <-- NEW
     setEditError(null);
   };
 
@@ -148,6 +152,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
         unit: editUnit.trim() || null,
         cost: Math.round(parsedCost * 100) / 100,
         date: editDate,
+        shopId: editShopId || null, // <-- NEW
       });
 
       onToast(`Updated ${finalItemName} in real-time cloud!`, 'success');
@@ -278,6 +283,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
                 const isOwner = item.uid === currentUser.uid;
                 const displayName = sanitizeText(item.itemName || item.itemKey || 'Item');
                 const categoryColor = CATEGORY_COLORS[item.category] || CATEGORY_COLORS.Custom;
+                const shopName = shops.find(s => s.id === item.shopId)?.name || (item.shopId ? 'Unknown Shop' : 'General');
 
                 return (
                   <div
@@ -298,6 +304,14 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
                         >
                           {item.category}
                         </span>
+
+                        {/* NEW: Shop Badge */}
+                        {shops.length > 0 && (
+                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 ml-1">
+                            <Store className="w-2.5 h-2.5 inline mr-0.5 -mt-0.5" />
+                            {shopName}
+                          </span>
+                        )}
                       </div>
 
                       {/* Metadata row: quantity/unit + who logged it */}
@@ -525,6 +539,29 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
                   className="w-full min-h-[48px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
                 />
               </div>
+
+              {/* NEW: Shop Selection in Edit Modal */}
+              {shops.length > 0 && (
+                <div>
+                  <label
+                    htmlFor="edit-shop-select"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
+                    Shop (Optional)
+                  </label>
+                  <select
+                    id="edit-shop-select"
+                    value={editShopId}
+                    onChange={(e) => setEditShopId(e.target.value)}
+                    className="w-full min-h-[48px] px-3.5 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                  >
+                    <option value="">General / Unassigned</option>
+                    {shops.map((s) => (
+                      <option key={s.id} value={s.id}>{s.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {/* Actions */}
               <div className="grid grid-cols-2 gap-3 pt-2">

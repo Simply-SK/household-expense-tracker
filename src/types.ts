@@ -50,6 +50,7 @@ export interface Expense {
   unit?: string; // Optional short unit (e.g. "pkt", "kg", "ltr")
   cost: number; // Cost in INR (step 0.01)
   date: string; // Purchase date (YYYY-MM-DD)
+  shopId?: string; // Optional shop ID (undefined = General / Unassigned)
   createdAt: any; // Firestore serverTimestamp or Date
 }
 
@@ -60,4 +61,11 @@ export interface CustomItem {
   suggestedUnit?: string;
   createdBy?: string;
   createdAt?: any;
+}
+
+export interface Shop {
+  id: string;
+  name: string;
+  createdAt: any;
+  createdBy?: string;
 }
