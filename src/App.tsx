@@ -36,6 +36,7 @@ import { SummaryCard } from './components/SummaryCard.tsx';
 import { CalendarView } from './components/CalendarView.tsx';
 import { Toast, ToastMessage } from './components/Toast.tsx';
 import { PWAInstallPrompt } from './components/PWAInstallPrompt.tsx';
+import { ExpensioChat } from './components/ExpensioChat.tsx';
 
 type MobileTab = 'add' | 'list' | 'calendar' | 'family';
 
@@ -709,6 +710,7 @@ export default function App() {
 
       {/* Accessible Toast Notification */}
       <Toast toast={toast} onDismiss={() => setToast(null)} />
+      <ExpensioChat expenses={currentMonthExpenses} shops={shops} />
     </div>
   );
 }
