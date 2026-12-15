@@ -4,9 +4,10 @@
  */
 
 import React from 'react';
-import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Check } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Calendar as CalendarIcon } from 'lucide-react';
 import { Expense } from '../types.ts';
 import { formatINR, formatMonthName } from '../utils/formatters.ts';
+import { Card } from './ui/index.ts';
 
 interface CalendarViewProps {
   currentYear: number;
@@ -33,12 +34,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   onSelectDayFilter,
   onClearDayFilter,
 }) => {
-  // Days of week header (Sun - Sat)
-  const DAYS_OF_WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const DAYS_OF_WEEK = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 
   // Calculate days in the current month
   const firstDayOfMonth = new Date(currentYear, currentMonthIndex, 1);
-  const startingDayOfWeek = firstDayOfMonth.getDay(); // 0 for Sunday
+  const startingDayOfWeek = (firstDayOfMonth.getDay() + 6) % 7;
   const totalDaysInMonth = new Date(currentYear, currentMonthIndex + 1, 0).getDate();
 
   // Aggregate expenses by day string YYYY-MM-DD
@@ -87,12 +87,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const isViewingCurrentMonth = currentYear === todayY && currentMonthIndex === (todayM - 1);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-4 sm:p-5">
-      {/* Calendar Header with Navigation */}
-      <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-100 flex-wrap gap-2">
-        <div className="flex items-center gap-2">
-          <CalendarIcon className="w-5 h-5 text-slate-800" aria-hidden="true" />
-          <h2 className="text-base font-bold text-slate-900">
+    <Card className="p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <CalendarIcon className="h-5 w-5 shrink-0 text-slate-700" aria-hidden="true" strokeWidth={2} />
+          <h2 className="truncate text-base font-extrabold text-slate-900">
             {formatMonthName(currentYear, currentMonthIndex)}
           </h2>
         </div>
@@ -102,170 +101,133 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             <button
               type="button"
               onClick={onJumpToToday}
-              className="min-h-[38px] px-2.5 py-1 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors mr-1"
+              className="min-h-[44px] rounded-xl bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
               title="Jump to today's date"
             >
               Today
             </button>
           )}
-
           <button
             type="button"
             onClick={onPrevMonth}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-slate-50 text-slate-700 transition hover:bg-slate-100"
             aria-label="Previous month on calendar"
           >
-            <ChevronLeft className="w-5 h-5" />
+            <ChevronLeft className="h-5 w-5" strokeWidth={2} />
           </button>
           <button
             type="button"
             onClick={onNextMonth}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-slate-50 text-slate-700 transition hover:bg-slate-100"
             aria-label="Next month on calendar"
           >
-            <ChevronRight className="w-5 h-5" />
+            <ChevronRight className="h-5 w-5" strokeWidth={2} />
           </button>
         </div>
       </div>
 
-      {/* Weekday Labels */}
-      <div className="grid grid-cols-7 gap-1 text-center mb-1.5" role="row">
-        {DAYS_OF_WEEK.map((weekday, idx) => (
+      <div className="mb-1.5 grid grid-cols-7 gap-1 text-center" role="row">
+        {DAYS_OF_WEEK.map((weekday) => (
           <div
             key={weekday}
             role="columnheader"
-            className={`text-xs font-semibold py-1.5 ${
-              idx === 0 || idx === 6 ? 'text-slate-400' : 'text-slate-600'
-            }`}
+            className="py-1.5 text-[11px] font-semibold text-slate-400"
           >
             {weekday}
           </div>
         ))}
       </div>
 
-      {/* Calendar Days Grid */}
-      <div className="grid grid-cols-7 gap-1 sm:gap-1.5" role="grid">
+      <div className="grid grid-cols-7 gap-1 text-center" role="grid">
         {calendarCells.map((cell, idx) => {
-          if (!cell.isCurrentMonth || !cell.dateStr || !cell.dayNumber) {
+          const dateStr = cell.dateStr;
+          if (!cell.isCurrentMonth || !dateStr || !cell.dayNumber) {
             return (
               <div
                 key={`empty-${idx}`}
-                className="min-h-[64px] sm:min-h-[76px] rounded-xl bg-slate-50/50 border border-transparent"
+                className="min-h-[44px] rounded-xl"
                 aria-hidden="true"
               />
             );
           }
 
-          const stats = dayStats[cell.dateStr];
+          const stats = dayStats[dateStr];
           const hasExpenses = stats && stats.count > 0;
-          const isToday = cell.dateStr === todayStr;
-          const isSelected = cell.dateStr === selectedDayFilter;
+          const hasSpend = Boolean(stats && stats.totalCost > 0);
+          const isToday = dateStr === todayStr;
+          const isSelected = dateStr === selectedDayFilter;
 
           return (
             <button
-              key={cell.dateStr}
+              key={dateStr}
               type="button"
               role="gridcell"
               onClick={() => {
                 if (isSelected) {
                   onClearDayFilter();
-                } else if (cell.dateStr) {
-                  onSelectDayFilter(cell.dateStr);
+                } else {
+                  onSelectDayFilter(dateStr);
                 }
               }}
-              className={`min-h-[64px] sm:min-h-[76px] p-1.5 rounded-xl border text-left transition-all flex flex-col justify-between relative group ${
+              className={`relative flex min-h-[44px] flex-col items-center justify-center rounded-xl transition active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
                 isSelected
-                  ? 'bg-slate-900 text-white border-slate-900 ring-2 ring-slate-900 shadow-sm'
-                  : isToday
-                  ? 'bg-amber-50/70 border-slate-900 ring-2 ring-slate-900/40 text-slate-900 font-bold'
-                  : hasExpenses
-                  ? 'bg-amber-50/30 hover:bg-amber-100/50 border-amber-200/90 text-slate-900'
-                  : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
-              }`}
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-700 hover:bg-slate-50'
+              } ${isToday ? 'ring-2 ring-slate-900 ring-offset-2 ring-offset-white' : ''}`}
               aria-label={`${cell.dayNumber} ${formatMonthName(currentYear, currentMonthIndex)}${
                 isToday ? ' (Today)' : ''
-              }${hasExpenses ? `, ${stats.count} items, Total ${formatINR(stats.totalCost)}` : ', No expenses'}`}
+              }${
+                hasExpenses ? `, ${stats.count} items, Total ${formatINR(stats.totalCost)}` : ', No expenses'
+              }`}
+              aria-pressed={isSelected}
             >
-              {/* Day Number and Today Marker */}
-              <div className="flex items-center justify-between w-full">
+              <span
+                className={`text-xs font-semibold tabular-nums ${
+                  isSelected ? 'text-white' : isToday ? 'text-slate-900' : 'text-slate-700'
+                }`}
+              >
+                {cell.dayNumber}
+              </span>
+              {hasSpend && (
                 <span
-                  className={`text-xs font-bold leading-none ${
-                    isSelected
-                      ? 'text-white'
-                      : isToday
-                      ? 'text-slate-900 bg-amber-200/90 px-1.5 py-0.5 rounded-md'
-                      : 'text-slate-800'
+                  aria-hidden="true"
+                  className={`mt-1 h-1.5 w-1.5 rounded-full ${
+                    isSelected ? 'bg-amber-300' : 'bg-amber-500'
                   }`}
-                >
-                  {cell.dayNumber}
-                </span>
-
-                {isToday && !isSelected && (
-                  <span className="text-[9px] uppercase font-bold text-slate-900 bg-amber-200/80 px-1 py-0.5 rounded">
-                    Today
-                  </span>
-                )}
-
-                {isSelected && (
-                  <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
-                )}
-              </div>
-
-              {/* Expense Data in Day Cell */}
-              {hasExpenses ? (
-                <div className="mt-1 flex flex-col">
-                  <span
-                    className={`text-[10px] sm:text-xs font-bold tabular-nums leading-tight ${
-                      isSelected ? 'text-emerald-300' : 'text-slate-900'
-                    }`}
-                  >
-                    ₹{Math.round(stats.totalCost).toLocaleString('en-IN')}
-                  </span>
-                  <span
-                    className={`text-[9px] sm:text-[10px] leading-tight ${
-                      isSelected ? 'text-slate-300' : 'text-slate-500'
-                    }`}
-                  >
-                    {stats.count} {stats.count === 1 ? 'item' : 'items'}
-                  </span>
-                </div>
-              ) : (
-                <div className="text-[10px] text-transparent select-none">-</div>
+                />
               )}
             </button>
           );
         })}
       </div>
 
-      {/* Selected Day Status Bar */}
       {selectedDayFilter && (
-        <div className="mt-4 p-3 bg-slate-100 rounded-xl flex items-center justify-between text-xs">
-          <span className="text-slate-700 font-medium">
-            Filtering list to: <strong>{selectedDayFilter}</strong>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3 text-xs">
+          <span className="text-slate-600">
+            Filtering list to: <strong className="text-slate-900">{selectedDayFilter}</strong>
             {selectedDayFilter === todayStr && ' (Today)'}
           </span>
           <button
             type="button"
             onClick={onClearDayFilter}
-            className="text-xs font-semibold text-slate-900 hover:underline"
+            className="min-h-[44px] rounded-lg px-2 text-xs font-semibold text-slate-900 hover:bg-slate-100"
           >
             Show full month
           </button>
         </div>
       )}
 
-      {/* Bottom of calendar: Month grand total and total item count */}
-      <div className="mt-5 pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
-        <span className="text-slate-600 font-medium">
-          Month Total: <strong className="text-slate-900">{totalItemsCount} items</strong> recorded
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 text-xs">
+        <span className="text-slate-500">
+          Month total: <strong className="tabular-nums text-slate-900">{totalItemsCount} items</strong>
         </span>
         <div className="flex items-center gap-1.5">
-          <span className="text-slate-600 font-medium">Month Grand Total:</span>
-          <span className="text-base font-extrabold text-slate-900 tabular-nums">
+          <span className="text-slate-500">Grand total:</span>
+          <span className="text-sm font-extrabold tabular-nums text-slate-900">
             {formatINR(monthGrandTotal)}
           </span>
         </div>
       </div>
-    </div>
+    </Card>
   );
 };

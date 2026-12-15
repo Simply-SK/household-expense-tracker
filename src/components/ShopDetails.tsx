@@ -162,6 +162,7 @@ export const ShopDetails: React.FC<ShopDetailsProps> = ({
                 selectedDate={selectedDayFilter || todayStr}
                 fixedShopId={isGeneralView || !shop ? '' : shop.id}
                 fixedShopName={shopDisplayName}
+                shops={allShops}
                 onSuccessToast={(msg) => onToast(msg, 'success')}
             />
 

@@ -6,39 +6,45 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import {
+  addDoc,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   onSnapshot,
+  serverTimestamp,
 } from 'firebase/firestore';
 import {
   WalletCards,
   LogOut,
   Calendar as CalendarIcon,
   ListFilter,
-  Store,
+  House,
   PlusCircle,
   Users,
   Smartphone,
   AlertTriangle,
   X,
+  Sparkles,
+  ArrowLeft,
 } from 'lucide-react';
 import { CategoryName, Expense, Shop, UserProfile } from './types.ts';
-import { ShopManager } from './components/ShopManager.tsx';
 import { ShopDetails } from './components/ShopDetails.tsx';
-import { MonthlyComparisonChart } from './components/MonthlyComparisonChart.tsx';
 import { formatMonthName, getTodayDateString } from './utils/formatters.ts';
 import { auth, db, isFirebaseConfigured, handleFirestoreError, OperationType } from './firebase.ts';
 import { AuthScreen } from './components/AuthScreen.tsx';
 import { QuickAddForm } from './components/QuickAddForm.tsx';
 import { ExpenseList } from './components/ExpenseList.tsx';
-import { SummaryCard } from './components/SummaryCard.tsx';
 import { CalendarView } from './components/CalendarView.tsx';
 import { Toast, ToastMessage } from './components/Toast.tsx';
 import { PWAInstallPrompt } from './components/PWAInstallPrompt.tsx';
 import { ExpensioChat } from './components/ExpensioChat.tsx';
+import { HomeView, type HomeSubPage } from './components/HomeView.tsx';
+import { ShopsView } from './components/ShopsView.tsx';
+import { CategoriesView } from './components/CategoriesView.tsx';
+import { ComparisonView } from './components/ComparisonView.tsx';
 
-type MobileTab = 'add' | 'list' | 'calendar' | 'family';
+type MobileTab = 'home' | 'add' | 'list' | 'calendar' | 'family';
 
 export default function App() {
   // Firebase Auth State
@@ -61,11 +67,13 @@ export default function App() {
   // Filters & Views
   const [selectedDayFilter, setSelectedDayFilter] = useState<string | null>(null);
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<CategoryName | null>(null);
-  const [mobileTab, setMobileTab] = useState<MobileTab>('list');
+  const [mobileTab, setMobileTab] = useState<MobileTab>('home');
+  const [homeSubPage, setHomeSubPage] = useState<HomeSubPage>('home');
 
   // Notifications
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [showConfigModal, setShowConfigModal] = useState<boolean>(false);
+  const [isChatOpen, setIsChatOpen] = useState<boolean>(false);
   const [shops, setShops] = useState<Shop[]>([]);
   const [activeShopId, setActiveShopId] = useState<string | null>(null);
 
@@ -267,6 +275,11 @@ export default function App() {
     const monthPrefix = `${selectedYear}-${String(selectedMonthIndex + 1).padStart(2, '0')}`;
     return expenses.filter((e) => e.date.startsWith(monthPrefix));
   }, [expenses, selectedYear, selectedMonthIndex]);
+  const previousMonthExpenses = useMemo(() => {
+    const previousDate = new Date(selectedYear, selectedMonthIndex - 1, 1);
+    const monthPrefix = `${previousDate.getFullYear()}-${String(previousDate.getMonth() + 1).padStart(2, '0')}`;
+    return expenses.filter((e) => e.date.startsWith(monthPrefix));
+  }, [expenses, selectedYear, selectedMonthIndex]);
   const isFilteredView =
     activeShopId === null &&
     (selectedDayFilter !== null || selectedCategoryFilter !== null);
@@ -289,22 +302,6 @@ export default function App() {
     setSelectedCategoryFilter(null);
     setMobileTab('list');
   };
-
-  const mobileSummaryCard = (
-    <section aria-labelledby="mobile-summary-heading">
-      <SummaryCard
-        currentYear={selectedYear}
-        currentMonthIndex={selectedMonthIndex}
-        onPrevMonth={handlePrevMonth}
-        onNextMonth={handleNextMonth}
-        onResetToCurrentMonth={handleResetToCurrentMonth}
-        isCurrentRealMonth={isCurrentRealMonth}
-        expenses={currentMonthExpenses}
-        activeCategoryFilter={selectedCategoryFilter}
-        onSelectCategoryFilter={setSelectedCategoryFilter}
-      />
-    </section>
-  );
 
   const showToast = (text: string, type: 'success' | 'info' | 'error' = 'success') => {
     setToast({
@@ -338,10 +335,67 @@ export default function App() {
 
   const displayName = userProfile?.displayName || currentUser.displayName || currentUser.email?.split('@')[0] || 'Family Member';
 
+  const handleAddShop = async (shopName: string) => {
+    const trimmed = shopName.trim();
+    if (!trimmed) {
+      throw new Error('Please enter a shop name.');
+    }
+    if (trimmed.length > 80) {
+      throw new Error('Shop name must be 80 characters or fewer.');
+    }
+    if (shops.some((shop) => shop.name.toLowerCase() === trimmed.toLowerCase())) {
+      throw new Error(`"${trimmed}" already exists in your shops list.`);
+    }
+
+    try {
+      await addDoc(collection(db, 'shops'), {
+        name: trimmed,
+        createdAt: serverTimestamp(),
+        createdBy: currentUser.uid,
+      });
+      showToast(`Added shop "${trimmed}"!`);
+    } catch (error) {
+      console.error('Error adding shop:', error);
+      throw error instanceof Error ? error : new Error('Could not add shop.');
+    }
+  };
+
+  const handleDeleteShop = async (shop: Shop) => {
+    if (
+      !window.confirm(
+        `Delete "${shop.name}"? Its expenses will be kept and move to General / Unassigned.`
+      )
+    ) {
+      return;
+    }
+
+    try {
+      await deleteDoc(doc(db, 'shops', shop.id));
+      showToast(`Deleted shop "${shop.name}".`);
+    } catch (error) {
+      console.error('Error deleting shop from Firestore:', error);
+      try {
+        handleFirestoreError(error, OperationType.DELETE, `shops/${shop.id}`);
+      } catch {
+        showToast(
+          `Failed to delete shop: ${error instanceof Error ? error.message : 'Permission denied'}`,
+          'error'
+        );
+      }
+    }
+  };
+
+  const isGeneralShop = activeShopId === 'general' || activeShopId === '__general__';
+  const activeShop = isGeneralShop ? null : shops.find((shop) => shop.id === activeShopId) || null;
+
   return (
     <div className="min-h-screen bg-slate-50/70 text-slate-900 pb-28 md:pb-16 overflow-x-hidden w-full max-w-full">
       {/* 1. Header: sticky top, mobile-first touch bar */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
+      <header
+        className={`sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs ${
+          activeShopId === null && mobileTab === 'home' ? 'hidden' : ''
+        }`}
+      >
         <div className="max-w-6xl mx-auto px-3.5 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
           {/* Brand */}
           <div className="flex items-center gap-2.5 min-w-0">
@@ -375,6 +429,16 @@ export default function App() {
               <span className="max-w-[100px] truncate">{displayName}</span>
             </div>
 
+            <button
+              type="button"
+              onClick={() => setIsChatOpen(true)}
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 transition-colors"
+              aria-label="Open Expensio chat"
+              title="Open Expensio chat"
+            >
+              <Sparkles className="w-5 h-5" aria-hidden="true" strokeWidth={2} />
+            </button>
+
             {/* Logout */}
             <button
               type="button"
@@ -390,12 +454,11 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Content Area */}
-      <main className="max-w-6xl mx-auto px-3.5 sm:px-6 pt-4 space-y-5">
+      <main className={activeShopId === null && mobileTab === 'home' ? '' : 'max-w-6xl mx-auto px-3.5 sm:px-6 pt-4 space-y-5'}>
         {activeShopId !== null ? (
           <ShopDetails
-            shop={shops.find((s) => s.id === activeShopId) || null}
-            isGeneralView={activeShopId === 'general'}
+            shop={activeShop}
+            isGeneralView={isGeneralShop}
             allShops={shops}
             expenses={expenses}
             currentUser={currentUser}
@@ -406,257 +469,204 @@ export default function App() {
             onPrevMonth={handlePrevMonth}
             onNextMonth={handleNextMonth}
             onResetToCurrentMonth={handleResetToCurrentMonth}
-            onBack={() => setActiveShopId(null)}
+            onBack={() => {
+              setActiveShopId(null);
+              setHomeSubPage('shops');
+              setMobileTab('home');
+            }}
             onToast={showToast}
           />
-        ) : (
-          <>
-            {/* Month Grand Total & Spending by Category */}
-            <section
-              aria-labelledby="summary-heading"
-              className="hidden md:block"
+        ) : mobileTab === 'home' && homeSubPage === 'shops' ? (
+          <ShopsView
+            shops={shops}
+            currentMonthExpenses={currentMonthExpenses}
+            onBack={() => setHomeSubPage('home')}
+            onSelectShop={(shopId) => setActiveShopId(shopId)}
+            onSelectGeneral={() => setActiveShopId('__general__')}
+            onAddShop={handleAddShop}
+            onDeleteShop={handleDeleteShop}
+          />
+        ) : mobileTab === 'home' && homeSubPage === 'categories' ? (
+          <CategoriesView
+            currentMonthExpenses={currentMonthExpenses}
+            selectedYear={selectedYear}
+            selectedMonthIndex={selectedMonthIndex}
+            onBack={() => setHomeSubPage('home')}
+            onSelectCategory={(category) => {
+              setSelectedCategoryFilter(category);
+              setMobileTab('list');
+            }}
+          />
+        ) : mobileTab === 'home' && homeSubPage === 'comparison' ? (
+          <ComparisonView
+            currentMonthExpenses={currentMonthExpenses}
+            previousMonthExpenses={previousMonthExpenses}
+            shops={shops}
+            selectedYear={selectedYear}
+            selectedMonthIndex={selectedMonthIndex}
+            onBack={() => setHomeSubPage('home')}
+          />
+        ) : mobileTab === 'home' ? (
+          <HomeView
+            onSetHomeSubPage={setHomeSubPage}
+            currentYear={selectedYear}
+            currentMonthIndex={selectedMonthIndex}
+            currentMonthExpenses={currentMonthExpenses}
+            previousMonthExpenses={previousMonthExpenses}
+            shops={shops}
+            onPrevMonth={handlePrevMonth}
+            onNextMonth={handleNextMonth}
+            onLogout={handleLogout}
+            onOpenChat={() => setIsChatOpen(true)}
+            onQuickAdd={() => setMobileTab('add')}
+          />
+        ) : mobileTab === 'add' ? (
+          <div className="mx-auto max-w-md space-y-4 px-4 py-6 pb-28">
+            <button
+              type="button"
+              onClick={() => setMobileTab('home')}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl px-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
             >
-              <SummaryCard
-                currentYear={selectedYear}
-                currentMonthIndex={selectedMonthIndex}
-                onPrevMonth={handlePrevMonth}
-                onNextMonth={handleNextMonth}
-                onResetToCurrentMonth={handleResetToCurrentMonth}
-                isCurrentRealMonth={isCurrentRealMonth}
-                expenses={currentMonthExpenses}
-                activeCategoryFilter={selectedCategoryFilter}
-                onSelectCategoryFilter={setSelectedCategoryFilter}
-              />
-            </section>
-
-            {/* Add Shop Manager */}
-            <div className="hidden md:block">
-              <ShopManager
-                shops={shops}
-                currentMonthExpenses={expenses}
-                currentUser={currentUser}
-                currentYear={selectedYear}
-                currentMonthIndex={selectedMonthIndex}
-                onSelectShop={(shop) => setActiveShopId(shop.id)}
-                onSelectGeneral={() => setActiveShopId('general')}
-                onSuccessToast={(msg) => showToast(msg, 'success')}
-                onErrorToast={(msg) => showToast(msg, 'error')}
-              />
-            </div>
-
-            {/* Add Comparison Chart */}
-            <div className="hidden md:block">
-              <MonthlyComparisonChart
-                expenses={expenses}
-                shops={shops}
-                selectedYear={selectedYear}
-                selectedMonthIndex={selectedMonthIndex}
-              />
-            </div>
-
-            {/* PWA Install Banner */}
-            <div className="hidden md:block">
-              <PWAInstallPrompt />
-            </div>
-
-            {/* Sync Error Banner if any */}
-            {syncError && (
-              <div
-                role="alert"
-                className="hidden md:flex p-3.5 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-800 items-start gap-2.5"
-              >
-                <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-                <div className="flex-1">
-                  <strong className="block font-bold">Cloud Connection Issue</strong>
-                  <span>{syncError}</span>
+              <ArrowLeft aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
+              Home
+            </button>
+            <QuickAddForm
+              currentUser={currentUser}
+              shops={shops}
+              selectedDate={selectedDayFilter || todayStr}
+              onSuccessToast={(msg) => {
+                showToast(msg, 'success');
+                setHomeSubPage('home');
+                setMobileTab('home');
+              }}
+            />
+          </div>
+        ) : mobileTab === 'calendar' ? (
+          <div className="mx-auto max-w-3xl space-y-4 px-4 py-6 pb-28">
+            <CalendarView
+              currentYear={selectedYear}
+              currentMonthIndex={selectedMonthIndex}
+              todayStr={todayStr}
+              onPrevMonth={handlePrevMonth}
+              onNextMonth={handleNextMonth}
+              onJumpToToday={handleJumpToToday}
+              expenses={currentMonthExpenses}
+              selectedDayFilter={selectedDayFilter}
+              onSelectDayFilter={(dateStr) => {
+                setSelectedDayFilter(dateStr);
+                setMobileTab('list');
+              }}
+              onClearDayFilter={() => setSelectedDayFilter(null)}
+            />
+          </div>
+        ) : mobileTab === 'list' ? (
+          <div className="mx-auto max-w-3xl space-y-4 px-4 py-6 pb-28">
+            <header className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  {isFilteredView ? 'Filtered expenses' : 'Expenses'}
+                </p>
+                <h1 className="truncate text-lg font-bold text-slate-900">
+                  {isFilteredView ? `Expenses for ${filteredViewTitle}` : formatMonthName(selectedYear, selectedMonthIndex)}
+                </h1>
+              </div>
+              {(selectedDayFilter || selectedCategoryFilter) && (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-slate-100 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-200"
+                >
+                  <X aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
+                  Clear
+                </button>
+              )}
+            </header>
+            <ExpenseList
+              expenses={currentMonthExpenses}
+              currentUser={currentUser}
+              shops={shops}
+              onToast={showToast}
+              selectedDayFilter={selectedDayFilter}
+              onClearDayFilter={() => setSelectedDayFilter(null)}
+              selectedCategoryFilter={selectedCategoryFilter}
+              onClearCategoryFilter={() => setSelectedCategoryFilter(null)}
+            />
+          </div>
+        ) : (
+          <div className="mx-auto max-w-md space-y-4 px-4 py-6 pb-28">
+            <div className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm">
+              <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+                <Users aria-hidden="true" className="h-5 w-5 text-slate-800" strokeWidth={2} />
+                <span>Family Member & Cloud Profile</span>
+              </h2>
+              <div className="mt-4 space-y-2 rounded-2xl border border-slate-100 bg-slate-50 p-4 text-sm">
+                <div className="flex justify-between gap-3">
+                  <span className="text-slate-500">Your Name:</span>
+                  <strong className="text-right text-slate-900">{displayName}</strong>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <span className="text-slate-500">Email:</span>
+                  <span className="break-all text-right text-slate-900">{currentUser.email}</span>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <span className="text-slate-500">Sync Status:</span>
+                  <span className="flex items-center gap-1 font-bold text-emerald-700">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    Cloud Synced
+                  </span>
                 </div>
               </div>
-            )}
-
-            {/* DESKTOP LAYOUT (Split View for large screens) */}
-            <div className="hidden md:grid md:grid-cols-12 gap-6 items-start">
-              {/* Left Column: Quick Add */}
-              <div className="md:col-span-7 space-y-6">
-                <QuickAddForm
-                  currentUser={currentUser}
-                  shops={shops}
-                  selectedDate={selectedDayFilter || todayStr}
-                  onSuccessToast={(msg) => showToast(msg, 'success')}
-                />
+              <div className="mt-4 space-y-2 rounded-2xl border border-sky-100 bg-sky-50 p-4 text-sky-950">
+                <div className="flex items-center gap-2 font-bold text-sm">
+                  <Smartphone aria-hidden="true" className="h-4 w-4 text-sky-600" strokeWidth={2} />
+                  <span>How Family Sync Works</span>
+                </div>
+                <p className="text-xs leading-relaxed text-sky-900">
+                  Every family member can install this PWA on their phone and sign in. Purchases appear instantly on
+                  everyone&apos;s screen in real time.
+                </p>
               </div>
-
-              {/* Right Column: Calendar View Sticky */}
-              <div className="md:col-span-5 sticky top-20">
-                <CalendarView
-                  currentYear={selectedYear}
-                  currentMonthIndex={selectedMonthIndex}
-                  todayStr={todayStr}
-                  onPrevMonth={handlePrevMonth}
-                  onNextMonth={handleNextMonth}
-                  onJumpToToday={handleJumpToToday}
-                  expenses={currentMonthExpenses}
-                  selectedDayFilter={selectedDayFilter}
-                  onSelectDayFilter={(dateStr) => setSelectedDayFilter(dateStr)}
-                  onClearDayFilter={() => setSelectedDayFilter(null)}
-                />
-              </div>
-            </div>
-
-            {/* MOBILE VIEW CONTENT (Controlled by Bottom Navigation Tabs) */}
-            <div className="md:hidden space-y-4">
-              {isFilteredView ? (
-                <section aria-labelledby="filtered-expenses-heading" className="space-y-4">
-                  <header className="flex items-center justify-between gap-3 p-4 bg-white border border-slate-200 rounded-2xl shadow-xs">
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                        Filtered expenses
-                      </p>
-                      <h1 id="filtered-expenses-heading" className="text-lg font-bold text-slate-900 truncate">
-                        Expenses for {filteredViewTitle}
-                      </h1>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={clearFilters}
-                      className="min-h-[44px] shrink-0 inline-flex items-center gap-1.5 px-3 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
-                    >
-                      <X className="w-4 h-4" aria-hidden="true" />
-                      <span>Clear filter</span>
-                    </button>
-                  </header>
-                  <ExpenseList
-                    expenses={currentMonthExpenses}
-                    currentUser={currentUser}
-                    shops={shops}
-                    onToast={showToast}
-                    selectedDayFilter={selectedDayFilter}
-                    onClearDayFilter={() => setSelectedDayFilter(null)}
-                    selectedCategoryFilter={selectedCategoryFilter}
-                    onClearCategoryFilter={() => setSelectedCategoryFilter(null)}
-                  />
-                </section>
-              ) : mobileTab === 'list' ? (
-                <>
-                  <ShopManager
-                    shops={shops}
-                    currentMonthExpenses={expenses}
-                    currentUser={currentUser}
-                    currentYear={selectedYear}
-                    currentMonthIndex={selectedMonthIndex}
-                    onSelectShop={(shop) => setActiveShopId(shop.id)}
-                    onSelectGeneral={() => setActiveShopId('general')}
-                    onSuccessToast={(msg) => showToast(msg, 'success')}
-                    onErrorToast={(msg) => showToast(msg, 'error')}
-                  />
-                  <MonthlyComparisonChart
-                    expenses={expenses}
-                    shops={shops}
-                    selectedYear={selectedYear}
-                    selectedMonthIndex={selectedMonthIndex}
-                  />
-                  {mobileSummaryCard}
-                </>
-              ) : mobileTab === 'calendar' ? (
-                <>
-                  <CalendarView
-                    currentYear={selectedYear}
-                    currentMonthIndex={selectedMonthIndex}
-                    todayStr={todayStr}
-                    onPrevMonth={handlePrevMonth}
-                    onNextMonth={handleNextMonth}
-                    onJumpToToday={handleJumpToToday}
-                    expenses={currentMonthExpenses}
-                    selectedDayFilter={selectedDayFilter}
-                    onSelectDayFilter={setSelectedDayFilter}
-                    onClearDayFilter={() => setSelectedDayFilter(null)}
-                  />
-                  {mobileSummaryCard}
-                </>
-              ) : mobileTab === 'add' ? (
-                <>
-                  <QuickAddForm
-                    currentUser={currentUser}
-                    shops={shops}
-                    selectedDate={selectedDayFilter || todayStr}
-                    onSuccessToast={(msg) => {
-                      showToast(msg, 'success');
-                      setMobileTab('list');
-                    }}
-                  />
-                  {mobileSummaryCard}
-                </>
-              ) : (
-                <>
-                  <div className="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-xs space-y-4 text-xs">
-                    <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                      <Users className="w-5 h-5 text-slate-800" />
-                      <span>Family Member & Cloud Profile</span>
-                    </h3>
-
-                    <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 space-y-2">
-                      <div className="flex justify-between">
-                        <span className="text-slate-500">Your Name:</span>
-                        <strong className="text-slate-900">{displayName}</strong>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-slate-500">Email:</span>
-                        <span className="text-slate-900 font-mono text-[11px]">{currentUser.email}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-slate-500">Sync Status:</span>
-                        <span className="text-emerald-700 font-bold flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                          Cloud Synced
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="p-4 bg-sky-50 rounded-2xl border border-sky-100 space-y-2 text-sky-950">
-                      <div className="flex items-center gap-2 font-bold text-sm">
-                        <Smartphone className="w-4 h-4 text-sky-600" />
-                        <span>How Family Sync Works</span>
-                      </div>
-                      <p className="text-[11px] leading-relaxed text-sky-900">
-                        Every family member can install this PWA on their phone (Android or iPhone) and sign in.
-                        When anyone logs a purchase, it appears instantly on everyone's screen in real time!
-                      </p>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={handleLogout}
-                      className="w-full min-h-[48px] py-2.5 px-4 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold rounded-xl border border-rose-200 transition-colors flex items-center justify-center gap-2 text-xs"
-                    >
-                      <LogOut className="w-4 h-4" />
-                      <span>Log Out of Family Account</span>
-                    </button>
-                  </div>
-                  {mobileSummaryCard}
-                </>
+              {syncError && (
+                <div role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+                  <AlertTriangle aria-hidden="true" className="mr-2 inline h-4 w-4 text-rose-600" strokeWidth={2} />
+                  {syncError}
+                </div>
               )}
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-700 transition hover:bg-rose-100"
+              >
+                <LogOut aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
+                <span>Log Out of Family Account</span>
+              </button>
             </div>
-          </>
+            <PWAInstallPrompt />
+          </div>
         )}
       </main>
 
-      {/* 2. STICKY BOTTOM NAVIGATION BAR (Mobile-First Ergonomics) */}
+      {/* Persistent navigation keeps the secondary views accessible on every screen size. */}
       <nav
-        aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-lg px-2 py-1.5 pb-safe"
+        aria-label="Main navigation"
+        className="fixed bottom-0 left-0 right-0 z-40 px-0 sm:px-4"
       >
-        <div className="grid grid-cols-4 items-center max-w-md mx-auto">
-          {/* Tab 1: Shop Dashboard or Filtered Expenses */}
+        <div className="mx-auto grid max-w-md grid-cols-4 items-center border-x border-t border-slate-200/90 bg-white/95 px-2 py-1.5 pb-safe shadow-lg backdrop-blur-md sm:rounded-t-2xl">
+          {/* Tab 1: Home */}
           <button
             type="button"
             onClick={() => {
               setActiveShopId(null);
-              setMobileTab('list');
+              setSelectedDayFilter(null);
+              setSelectedCategoryFilter(null);
+              setHomeSubPage('home');
+              setMobileTab('home');
             }}
-            className={`min-h-[48px] flex flex-col items-center justify-center transition-colors ${mobileTab === 'list' ? 'text-slate-900 font-bold' : 'text-slate-500 hover:text-slate-800'
+            className={`min-h-[48px] flex flex-col items-center justify-center transition-colors ${activeShopId === null && (mobileTab === 'home' || mobileTab === 'list') ? 'text-slate-900 font-bold' : 'text-slate-500 hover:text-slate-800'
               }`}
           >
-            {isFilteredView ? <ListFilter className="w-5 h-5" /> : <Store className="w-5 h-5" />}
-            <span className="text-[10px] mt-0.5">{isFilteredView ? 'Results' : 'Shops'}</span>
+            {isFilteredView ? <ListFilter className="w-5 h-5" /> : <House className="w-5 h-5" />}
+            <span className="text-[10px] mt-0.5">{isFilteredView ? 'Results' : 'Home'}</span>
           </button>
 
           {/* Tab 2: Calendar */}
@@ -710,7 +720,19 @@ export default function App() {
 
       {/* Accessible Toast Notification */}
       <Toast toast={toast} onDismiss={() => setToast(null)} />
-      <ExpensioChat expenses={currentMonthExpenses} shops={shops} />
+      <ExpensioChat
+        currentMonthExpenses={currentMonthExpenses}
+        previousMonthExpenses={previousMonthExpenses}
+        allExpenses={expenses}
+        shops={shops}
+        familyMembers={[displayName]}
+        selectedMonth={new Date(selectedYear, selectedMonthIndex, 1).toLocaleDateString('en-IN', {
+          month: 'long',
+        })}
+        selectedYear={selectedYear}
+        isOpen={isChatOpen}
+        onClose={() => setIsChatOpen(false)}
+      />
     </div>
   );
 }

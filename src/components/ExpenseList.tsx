@@ -6,11 +6,13 @@ import { groupItemsByCategory, useCustomItems, saveCustomItem } from '../hooks/u
 import React, { useState } from 'react';
 import { User } from 'firebase/auth';
 import { doc, deleteDoc, updateDoc } from 'firebase/firestore';
-import { Trash2, Pencil, Lock, Tag, UserCheck, CalendarDays, X, Check, AlertCircle, Store } from 'lucide-react';
+import { Trash2, Pencil, Lock, Tag, UserCheck, CalendarDays, X, Check, AlertCircle, Store, Receipt } from 'lucide-react';
 import { CategoryName, Expense, Shop } from '../types.ts';
 import { formatFriendlyDate, formatINR, sanitizeText } from '../utils/formatters.ts';
 import { CATEGORY_COLORS, FIXED_ITEMS } from '../constants.ts';
 import { db, handleFirestoreError, OperationType } from '../firebase.ts';
+import { BUTTON_PRIMARY, BUTTON_SECONDARY } from '../theme.ts';
+import { Card, EmptyState, SectionHeader } from './ui/index.ts';
 
 interface ExpenseListProps {
   expenses: Expense[];
@@ -204,7 +206,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
                 <button
                   type="button"
                   onClick={onClearDayFilter}
-                  className="hover:text-rose-300 ml-0.5 focus:outline-none"
+                  className="ml-0.5 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg hover:bg-slate-700 hover:text-rose-300 focus:outline-none"
                   aria-label="Remove day filter"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -218,7 +220,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
                 <button
                   type="button"
                   onClick={onClearCategoryFilter}
-                  className="hover:text-rose-300 ml-0.5 focus:outline-none"
+                  className="ml-0.5 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg hover:bg-slate-700 hover:text-rose-300 focus:outline-none"
                   aria-label="Remove category filter"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -232,7 +234,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
               onClearDayFilter();
               onClearCategoryFilter();
             }}
-            className="text-xs font-semibold text-slate-300 hover:text-white underline underline-offset-2"
+            className="min-h-[44px] rounded-lg px-2 text-xs font-semibold text-slate-300 underline underline-offset-2 hover:text-white"
           >
             Clear filters
           </button>
@@ -241,57 +243,56 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
 
       {/* Empty State */}
       {groups.length === 0 ? (
-        <div className="text-center py-12 px-4 bg-white rounded-2xl sm:rounded-3xl border border-slate-200/90 shadow-xs">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 mb-3">
-            <CalendarDays className="w-6 h-6" aria-hidden="true" />
-          </div>
-          <h3 className="text-base font-semibold text-slate-800">No expenses recorded</h3>
-          <p className="text-xs text-slate-500 max-w-xs mx-auto mt-1">
-            {selectedDayFilter || selectedCategoryFilter
-              ? 'No matching expenses for the active filter.'
-              : 'Add an expense above to instantly sync it across your family devices.'}
-          </p>
-        </div>
+        <Card className="px-4">
+          <EmptyState
+            icon={Receipt}
+            title="No expenses logged yet"
+            description={
+              selectedDayFilter || selectedCategoryFilter
+                ? 'No matching expenses for the active filter.'
+                : 'Add an expense above to instantly sync it across your family devices.'
+            }
+          />
+        </Card>
       ) : (
         /* Daily Groups */
         groups.map((group) => (
-          <div
+          <Card
             key={group.date}
-            className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden"
+            className="p-0"
           >
             {/* Daily Subtotal Header */}
-            <div className="flex items-center justify-between px-3.5 sm:px-4 py-3 bg-slate-50 border-b border-slate-200/80">
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <CalendarDays className="w-4 h-4 text-slate-600 shrink-0" aria-hidden="true" />
-                <span className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+            <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-slate-100 bg-white/95 px-1 py-2 backdrop-blur">
+              <div className="flex min-w-0 items-center gap-2">
+                <CalendarDays className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+                <span className="truncate text-xs font-bold uppercase text-slate-700">
                   {formatFriendlyDate(group.date)}
                 </span>
-                <span className="text-[11px] text-slate-500 hidden xs:inline">
+                <span className="hidden text-[11px] tabular-nums text-slate-400 sm:inline">
                   ({group.items.length})
                 </span>
               </div>
-              <div className="text-right shrink-0">
-                <span className="text-xs text-slate-500 mr-1 hidden sm:inline">Subtotal:</span>
-                <span className="text-xs sm:text-sm font-extrabold text-slate-900 tabular-nums">
+              <div className="shrink-0 text-right">
+                <span className="text-xs font-extrabold tabular-nums text-slate-900">
                   {formatINR(group.subtotal)}
                 </span>
               </div>
             </div>
 
             {/* List of items for this day */}
-            <div className="divide-y divide-slate-100">
+            <div>
               {group.items.map((item) => {
                 const isOwner = item.uid === currentUser.uid;
                 const displayName = sanitizeText(item.itemName || item.itemKey || 'Item');
                 const categoryColor = CATEGORY_COLORS[item.category] || CATEGORY_COLORS.Custom;
-                const shopName = shops.find(s => s.id === item.shopId)?.name || (item.shopId ? 'Unknown Shop' : 'General');
+                const shopName = shops.find((s) => s.id === item.shopId)?.name || 'General / Unassigned';
 
                 return (
                   <div
                     key={item.id}
-                    className="p-3 sm:p-4 flex items-center justify-between gap-2.5 sm:gap-3 hover:bg-slate-50/60 transition-colors"
+                    className="mb-2 flex items-center justify-between gap-3 border-b border-slate-100 p-3.5 last:mb-0 last:border-b-0 hover:bg-slate-50/60"
                   >
-                    {/* Left: Item Name, Category, Quantity & Who purchased */}
+                    {/* Left: item, quantity, shop, category, and purchaser */}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-sm font-bold text-slate-900 break-words">
@@ -300,31 +301,26 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
                         {item.itemKey === 'Other' && (
                           <span className="text-[10px] text-slate-400 font-medium">(Other)</span>
                         )}
-                        <span
-                          className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border ${categoryColor.bg} ${categoryColor.text} ${categoryColor.border}`}
-                        >
-                          {item.category}
-                        </span>
-
-                        {/* NEW: Shop Badge */}
-                        {shops.length > 0 && (
-                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 ml-1">
-                            <Store className="w-2.5 h-2.5 inline mr-0.5 -mt-0.5" />
-                            {shopName}
-                          </span>
-                        )}
                       </div>
 
-                      {/* Metadata row: quantity/unit + who logged it */}
-                      <div className="flex items-center gap-1.5 sm:gap-2 text-xs text-slate-500 mt-1 flex-wrap">
-                        <span className="font-medium text-slate-700 tabular-nums">
+                      <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-slate-500">
+                        <span className="font-medium tabular-nums">
                           {item.quantity} {item.unit || ''}
                         </span>
                         <span aria-hidden="true" className="text-slate-300">
                           ·
                         </span>
+                        <span className="inline-flex min-w-0 items-center gap-1">
+                          <Store className="h-3 w-3 shrink-0 text-slate-400" aria-hidden="true" />
+                          <span className="truncate">{shopName}</span>
+                        </span>
+                        <span
+                          className={`rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold ${categoryColor.text}`}
+                        >
+                          {item.category}
+                        </span>
                         <span className="inline-flex items-center gap-1">
-                          <UserCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+                          <UserCheck className="h-3 w-3 shrink-0 text-slate-400" aria-hidden="true" />
                           <span>{isOwner ? 'You' : item.purchasedBy}</span>
                         </span>
                       </div>
@@ -342,7 +338,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
                           <button
                             type="button"
                             onClick={() => handleOpenEdit(item)}
-                            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+                            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
                             aria-label={`Edit ${displayName}`}
                             title="Edit expense"
                           >
@@ -352,7 +348,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
                           <button
                             type="button"
                             onClick={() => setExpenseToDelete(item)}
-                            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                             aria-label={`Delete ${displayName}`}
                             title="Delete expense"
                           >
@@ -361,11 +357,11 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
                         </div>
                       ) : (
                         <div
-                          className="min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-300"
+                          className="flex min-h-[44px] min-w-[44px] items-center justify-center text-slate-300"
                           title={`Logged by ${item.purchasedBy}`}
                           aria-label={`Logged by ${item.purchasedBy}`}
                         >
-                          <Lock className="w-4 h-4" />
+                          <Lock className="h-[14px] w-[14px]" />
                         </div>
                       )}
                     </div>
@@ -373,7 +369,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
                 );
               })}
             </div>
-          </div>
+          </Card>
         ))
       )}
 
@@ -385,24 +381,22 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
           aria-labelledby="edit-dialog-title"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
         >
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-5 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-slate-100 flex items-center justify-center text-slate-800">
-                  <Pencil className="w-4 h-4" />
-                </div>
-                <h3 id="edit-dialog-title" className="text-base font-bold text-slate-900">
-                  Edit Expense
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setExpenseToEdit(null)}
-                className="text-slate-400 hover:text-slate-600 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg"
-                aria-label="Close edit modal"
-              >
-                <X className="w-4 h-4" />
-              </button>
+          <Card className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto p-5">
+            <div id="edit-dialog-title" className="border-b border-slate-100 pb-3">
+              <SectionHeader
+                icon={Pencil}
+                title="Edit Expense"
+                action={
+                  <button
+                    type="button"
+                    onClick={() => setExpenseToEdit(null)}
+                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                    aria-label="Close edit modal"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                }
+              />
             </div>
 
             {editError && (
@@ -574,21 +568,21 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
                 <button
                   type="button"
                   onClick={() => setExpenseToEdit(null)}
-                  className="min-h-[48px] px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
+                  className={`${BUTTON_SECONDARY} w-full px-4 text-xs`}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isUpdating}
-                  className="min-h-[48px] px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  className={`${BUTTON_PRIMARY} w-full px-4 text-xs`}
                 >
                   <Check className="w-4 h-4" />
                   <span>{isUpdating ? 'Saving...' : 'Save Changes'}</span>
                 </button>
               </div>
             </form>
-          </div>
+          </Card>
         </div>
       )}
 
@@ -600,17 +594,13 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
           aria-labelledby="delete-dialog-title"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
         >
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-xl max-w-sm w-full p-5 space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
-                <Trash2 className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 id="delete-dialog-title" className="text-base font-bold text-slate-900">
-                  Delete from Cloud?
-                </h3>
-                <p className="text-xs text-slate-500">This removes the expense for all family members.</p>
-              </div>
+          <Card className="w-full max-w-sm space-y-4 p-5">
+            <div id="delete-dialog-title">
+              <SectionHeader
+                icon={Trash2}
+                title="Delete from Cloud?"
+                subtitle="This removes the expense for all family members."
+              />
             </div>
 
             <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100 text-xs space-y-1.5">
@@ -634,7 +624,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
               <button
                 type="button"
                 onClick={() => setExpenseToDelete(null)}
-                className="min-h-[48px] px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
+                className={`${BUTTON_SECONDARY} w-full px-4 text-xs`}
               >
                 Cancel
               </button>
@@ -642,12 +632,12 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
                 type="button"
                 onClick={handleConfirmDelete}
                 disabled={isDeleting}
-                className="min-h-[48px] px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-xs transition-colors flex items-center justify-center disabled:opacity-50"
+                className="flex min-h-[48px] w-full items-center justify-center rounded-2xl bg-rose-600 px-4 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-rose-700 disabled:opacity-50"
               >
                 {isDeleting ? 'Deleting...' : 'Yes, Delete'}
               </button>
             </div>
-          </div>
+          </Card>
         </div>
       )}
     </div>
