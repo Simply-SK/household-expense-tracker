@@ -8,6 +8,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { Expense, Shop } from '../types.ts';
+import { getExpenseType } from '../utils/expenseType.ts';
 import { formatINR } from '../utils/formatters.ts';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from '../theme.ts';
 import { Card, EmptyState, StatTile } from './ui/index.ts';
@@ -51,7 +52,7 @@ export function ShopsView({
   let unassignedTotal = 0;
   let unassignedCount = 0;
 
-  currentMonthExpenses.forEach((expense) => {
+  currentMonthExpenses.filter((expense) => getExpenseType(expense, shops) === 'regular').forEach((expense) => {
     const cost = Number(expense.cost) || 0;
     if (expense.shopId && knownShopIds.has(expense.shopId)) {
       shopStats[expense.shopId].total += cost;

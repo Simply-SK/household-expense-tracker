@@ -5,9 +5,10 @@
 
 import React from 'react';
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon } from 'lucide-react';
-import { Expense } from '../types.ts';
+import { Expense, Shop } from '../types.ts';
 import { formatINR, formatMonthName } from '../utils/formatters.ts';
 import { Card } from './ui/index.ts';
+import { ExpenseTypeFilter, getExpenseType } from '../utils/expenseType.ts';
 
 interface CalendarViewProps {
   currentYear: number;
@@ -17,6 +18,7 @@ interface CalendarViewProps {
   onNextMonth: () => void;
   onJumpToToday?: () => void;
   expenses: Expense[];
+  shops: Shop[];
   selectedDayFilter: string | null;
   onSelectDayFilter: (dateStr: string) => void;
   onClearDayFilter: () => void;
@@ -30,10 +32,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   onNextMonth,
   onJumpToToday,
   expenses,
+  shops,
   selectedDayFilter,
   onSelectDayFilter,
   onClearDayFilter,
 }) => {
+  const [expenseTypeFilter, setExpenseTypeFilter] = React.useState<ExpenseTypeFilter>('regular');
+  const filteredExpenses = expenses.filter((expense) =>
+    expenseTypeFilter === 'all' || getExpenseType(expense, shops) === expenseTypeFilter
+  );
   const DAYS_OF_WEEK = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 
   // Calculate days in the current month
@@ -44,7 +51,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   // Aggregate expenses by day string YYYY-MM-DD
   const dayStats: Record<string, { count: number; totalCost: number; items: Expense[] }> = {};
 
-  expenses.forEach((item) => {
+  filteredExpenses.forEach((item) => {
     if (!dayStats[item.date]) {
       dayStats[item.date] = { count: 0, totalCost: 0, items: [] };
     }
@@ -54,8 +61,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   });
 
   // Calculate month totals
-  const monthGrandTotal = expenses.reduce((sum, e) => sum + (Number(e.cost) || 0), 0);
-  const totalItemsCount = expenses.length;
+  const monthGrandTotal = filteredExpenses.reduce((sum, e) => sum + (Number(e.cost) || 0), 0);
+  const totalItemsCount = filteredExpenses.length;
 
   // Build grid cells
   const calendarCells: {
@@ -88,6 +95,22 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
   return (
     <Card className="p-4">
+      <div className="mb-3 grid grid-cols-3 gap-2">
+        {([
+          ['regular', 'Regular'],
+          ['credit_card', 'Credit Card'],
+          ['all', 'All'],
+        ] as const).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => setExpenseTypeFilter(value)}
+            className={`min-h-[44px] rounded-xl border text-xs font-semibold ${expenseTypeFilter === value ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
         <div className="flex min-w-0 items-center gap-2">
           <CalendarIcon className="h-5 w-5 shrink-0 text-slate-700" aria-hidden="true" strokeWidth={2} />

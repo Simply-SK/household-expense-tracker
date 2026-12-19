@@ -1,6 +1,7 @@
 import {
   ChevronLeft,
   ChevronRight,
+  CreditCard,
   Layers,
   LogOut,
   Plus,
@@ -9,10 +10,11 @@ import {
 } from 'lucide-react';
 import type { Expense, Shop } from '../types.ts';
 import { formatINR, formatMonthName } from '../utils/formatters.ts';
+import { getExpenseType } from '../utils/expenseType.ts';
 import { BUTTON_PRIMARY, CARD } from '../theme.ts';
 import { Card } from './ui/index.ts';
 
-export type HomeSubPage = 'home' | 'shops' | 'categories' | 'comparison';
+export type HomeSubPage = 'home' | 'shops' | 'categories' | 'comparison' | 'credit-card';
 
 interface HomeViewProps {
   onSetHomeSubPage: (page: HomeSubPage) => void;
@@ -41,15 +43,29 @@ export function HomeView({
   onOpenChat,
   onQuickAdd,
 }: HomeViewProps) {
-  const currentMonthTotal = currentMonthExpenses.reduce(
+  const regularMonthExpenses = currentMonthExpenses.filter(
+    (expense) => getExpenseType(expense, shops) === 'regular'
+  );
+  const creditCardMonthExpenses = currentMonthExpenses.filter(
+    (expense) => getExpenseType(expense, shops) === 'credit_card'
+  );
+  const previousRegularMonthExpenses = previousMonthExpenses.filter(
+    (expense) => getExpenseType(expense, shops) === 'regular'
+  );
+  const currentMonthTotal = regularMonthExpenses.reduce(
     (total, expense) => total + (Number(expense.cost) || 0),
     0
   );
-  const previousMonthTotal = previousMonthExpenses.reduce(
+  const previousMonthTotal = previousRegularMonthExpenses.reduce(
     (total, expense) => total + (Number(expense.cost) || 0),
     0
   );
-  const categoriesUsedCount = new Set(currentMonthExpenses.map((expense) => expense.category)).size;
+  const creditCardTotal = creditCardMonthExpenses.reduce(
+    (total, expense) => total + (Number(expense.cost) || 0),
+    0
+  );
+  const creditCardCount = creditCardMonthExpenses.length;
+  const categoriesUsedCount = new Set(regularMonthExpenses.map((expense) => expense.category)).size;
   const percentChange =
     previousMonthTotal > 0
       ? Math.round(((currentMonthTotal - previousMonthTotal) / previousMonthTotal) * 100)
@@ -127,9 +143,25 @@ export function HomeView({
           {formatINR(currentMonthTotal)}
         </p>
         <p className="mt-2 text-sm text-slate-500">
-          <span className="tabular-nums">{currentMonthExpenses.length}</span> items ·{' '}
-          <span className={`font-semibold ${deltaColor} tabular-nums`}>{deltaText}</span> vs last month
+          <span className="tabular-nums">{regularMonthExpenses.length}</span> regular items ·{' '}
+          <span className={`font-semibold ${deltaColor} tabular-nums`}>{deltaText}</span> regular vs last month
         </p>
+      </Card>
+
+      <Card className="p-4">
+        <button
+          type="button"
+          onClick={() => onSetHomeSubPage('credit-card')}
+          className="flex min-h-[44px] w-full items-center gap-3 text-left"
+        >
+          <CreditCard aria-hidden="true" className="h-5 w-5 text-slate-500" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold text-slate-900">Credit Card Bills</p>
+            <p className="tabular-nums text-lg font-extrabold text-slate-900">{formatINR(creditCardTotal)}</p>
+            <p className="text-xs text-slate-500">{creditCardCount} item(s) this month</p>
+          </div>
+          <span className="flex items-center gap-1 text-xs font-semibold text-slate-600">View <ChevronRight className="h-4 w-4" /></span>
+        </button>
       </Card>
 
       <div className="grid grid-cols-2 gap-3">

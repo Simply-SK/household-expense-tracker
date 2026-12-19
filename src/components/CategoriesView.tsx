@@ -1,11 +1,13 @@
 import { ArrowLeft, Layers } from 'lucide-react';
-import type { CategoryName, Expense } from '../types.ts';
+import type { CategoryName, Expense, Shop } from '../types.ts';
+import { getExpenseType } from '../utils/expenseType.ts';
 import { CATEGORY_COLORS } from '../constants.ts';
 import { formatINR, formatMonthName } from '../utils/formatters.ts';
 import { Card, EmptyState } from './ui/index.ts';
 
 interface CategoriesViewProps {
   currentMonthExpenses: Expense[];
+  shops: Shop[];
   selectedYear: number;
   selectedMonthIndex: number;
   onBack: () => void;
@@ -19,6 +21,7 @@ interface CategoryStats {
 
 export function CategoriesView({
   currentMonthExpenses,
+  shops,
   selectedYear,
   selectedMonthIndex,
   onBack,
@@ -30,7 +33,7 @@ export function CategoriesView({
   );
   const categoryStats = new Map<CategoryName, CategoryStats>();
 
-  currentMonthExpenses.forEach((expense) => {
+  currentMonthExpenses.filter((expense) => getExpenseType(expense, shops) === 'regular').forEach((expense) => {
     const stats = categoryStats.get(expense.category) || { total: 0, count: 0 };
     stats.total += Number(expense.cost) || 0;
     stats.count += 1;

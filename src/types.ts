@@ -11,6 +11,8 @@ export interface Account {
   createdAt: number;
 }
 
+export type ExpenseType = 'regular' | 'credit_card';
+
 export interface Session {
   accountId: string;
   username: string;
@@ -54,6 +56,7 @@ export interface Expense {
   cost: number; // Cost in INR (step 0.01)
   date: string; // Purchase date (YYYY-MM-DD)
   shopId?: string; // Optional shop ID (undefined = General / Unassigned)
+  expenseType?: ExpenseType;
   createdAt: any; // Firestore serverTimestamp or Date
 }
 

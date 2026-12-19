@@ -8,7 +8,7 @@ import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { User } from 'firebase/auth';
 import { PlusCircle, AlertCircle, Store } from 'lucide-react';
 import { FIXED_ITEMS } from '../constants.ts';
-import { CategoryName, Shop } from '../types.ts';
+import { CategoryName, ExpenseType, Shop } from '../types.ts';
 import { getTodayDateString } from '../utils/formatters.ts';
 import { db, handleFirestoreError, OperationType } from '../firebase.ts';
 import { groupItemsByCategory, useCustomItems, saveCustomItem } from '../hooks/useCustomItems.ts';
@@ -42,6 +42,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
   const [unit, setUnit] = useState<string>(FIXED_ITEMS[0].suggestedUnit || 'ltr');
   const [cost, setCost] = useState<string>('');
   const [date, setDate] = useState<string>(selectedDate || getTodayDateString());
+  const [expenseType, setExpenseType] = useState<ExpenseType>('regular');
 
   // Shop states
   const [selectedShopId, setSelectedShopId] = useState<string>(fixedShopId || '');
@@ -136,6 +137,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
         cost: Math.round(parsedCost * 100) / 100,
         date,
         shopId: effectiveShopId || null, // <-- NEW: Saves to shop
+        expenseType,
         createdAt: serverTimestamp(),
       });
 
@@ -183,6 +185,27 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
       <h2 className="text-lg font-extrabold text-slate-900">Add expense</h2>
 
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        <fieldset>
+          <legend className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600">Expense type</legend>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              aria-pressed={expenseType === 'regular'}
+              onClick={() => setExpenseType('regular')}
+              className={`min-h-[44px] rounded-xl border px-3 text-sm font-semibold ${expenseType === 'regular' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700'}`}
+            >
+              Regular Expense
+            </button>
+            <button
+              type="button"
+              aria-pressed={expenseType === 'credit_card'}
+              onClick={() => setExpenseType('credit_card')}
+              className={`min-h-[44px] rounded-xl border px-3 text-sm font-semibold ${expenseType === 'credit_card' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700'}`}
+            >
+              Credit Card Bill
+            </button>
+          </div>
+        </fieldset>
         {error && (
           <div
             role="alert"

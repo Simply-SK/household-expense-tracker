@@ -19,6 +19,7 @@ import { formatINR, formatMonthName } from '../utils/formatters.ts';
 import { QuickAddForm } from './QuickAddForm.tsx';
 import { ExpenseList } from './ExpenseList.tsx';
 import { CalendarView } from './CalendarView.tsx';
+import { getExpenseType } from '../utils/expenseType.ts';
 
 interface ShopDetailsProps {
     shop: Shop | null;
@@ -66,9 +67,13 @@ export const ShopDetails: React.FC<ShopDetailsProps> = ({
         const monthExpenses = expenses.filter((e) => e.date.startsWith(monthPrefix));
 
         if (isGeneralView || !shop) {
-            return monthExpenses.filter((e) => !e.shopId || !knownShopIds.has(e.shopId));
+            return monthExpenses
+                .filter((e) => !e.shopId || !knownShopIds.has(e.shopId))
+                .filter((e) => getExpenseType(e, allShops) === 'regular');
         }
-        return monthExpenses.filter((e) => e.shopId === shop.id);
+        return monthExpenses
+            .filter((e) => e.shopId === shop.id)
+            .filter((e) => getExpenseType(e, allShops) === 'regular');
     }, [expenses, shop, isGeneralView, allShops, currentYear, currentMonthIndex]);
 
     // Running total for this shop for the selected month
@@ -221,6 +226,7 @@ export const ShopDetails: React.FC<ShopDetailsProps> = ({
                         onPrevMonth={onPrevMonth}
                         onNextMonth={onNextMonth}
                         expenses={shopExpenses}
+                        shops={allShops}
                         selectedDayFilter={selectedDayFilter}
                         onSelectDayFilter={(dateStr) => {
                             setSelectedDayFilter(dateStr);

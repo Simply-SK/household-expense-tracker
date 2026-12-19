@@ -131,6 +131,9 @@ export default function App() {
             unit: data.unit || undefined,
             cost: Number(data.cost) || 0,
             shopId: data.shopId || undefined,
+            expenseType: data.expenseType === 'regular' || data.expenseType === 'credit_card'
+              ? data.expenseType
+              : undefined,
             date: data.date || getTodayDateString(),
             createdAt: data.createdAt,
           });
@@ -489,6 +492,7 @@ export default function App() {
         ) : mobileTab === 'home' && homeSubPage === 'categories' ? (
           <CategoriesView
             currentMonthExpenses={currentMonthExpenses}
+            shops={shops}
             selectedYear={selectedYear}
             selectedMonthIndex={selectedMonthIndex}
             onBack={() => setHomeSubPage('home')}
@@ -506,6 +510,24 @@ export default function App() {
             selectedMonthIndex={selectedMonthIndex}
             onBack={() => setHomeSubPage('home')}
           />
+        ) : mobileTab === 'home' && homeSubPage === 'credit-card' ? (
+          <div className="mx-auto max-w-3xl space-y-4 px-4 py-6 pb-28">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-extrabold text-slate-900">Credit Card Bills</h2>
+              <button type="button" onClick={() => setHomeSubPage('home')} className="min-h-[44px] rounded-xl bg-slate-100 px-3 text-sm font-semibold">Back</button>
+            </div>
+            <ExpenseList
+              expenses={currentMonthExpenses}
+              currentUser={currentUser}
+              shops={shops}
+              onToast={showToast}
+              selectedDayFilter={selectedDayFilter}
+              onClearDayFilter={() => setSelectedDayFilter(null)}
+              selectedCategoryFilter={selectedCategoryFilter}
+              onClearCategoryFilter={() => setSelectedCategoryFilter(null)}
+              initialExpenseTypeFilter="credit_card"
+            />
+          </div>
         ) : mobileTab === 'home' ? (
           <HomeView
             onSetHomeSubPage={setHomeSubPage}
@@ -551,6 +573,7 @@ export default function App() {
               onNextMonth={handleNextMonth}
               onJumpToToday={handleJumpToToday}
               expenses={currentMonthExpenses}
+              shops={shops}
               selectedDayFilter={selectedDayFilter}
               onSelectDayFilter={(dateStr) => {
                 setSelectedDayFilter(dateStr);

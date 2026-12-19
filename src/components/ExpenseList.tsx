@@ -7,7 +7,8 @@ import React, { useState } from 'react';
 import { User } from 'firebase/auth';
 import { doc, deleteDoc, updateDoc } from 'firebase/firestore';
 import { Trash2, Pencil, Lock, Tag, UserCheck, CalendarDays, X, Check, AlertCircle, Store, Receipt } from 'lucide-react';
-import { CategoryName, Expense, Shop } from '../types.ts';
+import { CategoryName, Expense, ExpenseType, Shop } from '../types.ts';
+import { getExpenseType, ExpenseTypeFilter } from '../utils/expenseType.ts';
 import { formatFriendlyDate, formatINR, sanitizeText } from '../utils/formatters.ts';
 import { CATEGORY_COLORS, FIXED_ITEMS } from '../constants.ts';
 import { db, handleFirestoreError, OperationType } from '../firebase.ts';
@@ -23,6 +24,7 @@ interface ExpenseListProps {
   onClearDayFilter: () => void;
   selectedCategoryFilter: CategoryName | null;
   onClearCategoryFilter: () => void;
+  initialExpenseTypeFilter?: ExpenseTypeFilter;
 }
 
 export const ExpenseList: React.FC<ExpenseListProps> = ({
@@ -34,6 +36,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
   onClearDayFilter,
   selectedCategoryFilter,
   onClearCategoryFilter,
+  initialExpenseTypeFilter = 'regular',
 }) => {
   // State for confirm delete modal
   const { combinedItems } = useCustomItems();
@@ -52,9 +55,14 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
   const [editShopId, setEditShopId] = useState<string>(''); // <-- NEW
   const [editError, setEditError] = useState<string | null>(null);
   const [isUpdating, setIsUpdating] = useState<boolean>(false);
+  const [expenseTypeFilter, setExpenseTypeFilter] = useState<ExpenseTypeFilter>(initialExpenseTypeFilter);
+  const [editExpenseType, setEditExpenseType] = useState<ExpenseType>('regular');
 
   // Filter expenses if day or category filter is active
   let filtered = [...expenses];
+  if (expenseTypeFilter !== 'all') {
+    filtered = filtered.filter((expense) => getExpenseType(expense, shops) === expenseTypeFilter);
+  }
   if (selectedDayFilter) {
     filtered = filtered.filter((e) => e.date === selectedDayFilter);
   }
@@ -93,6 +101,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
     setEditCost(String(item.cost));
     setEditDate(item.date);
     setEditShopId(item.shopId || ''); // <-- NEW
+    setEditExpenseType(getExpenseType(item, shops));
     setEditError(null);
   };
 
@@ -156,6 +165,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
         cost: Math.round(parsedCost * 100) / 100,
         date: editDate,
         shopId: editShopId || null, // <-- NEW
+        expenseType: editExpenseType,
       });
 
       onToast(`Updated ${finalItemName} in real-time cloud!`, 'success');
@@ -194,6 +204,22 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
 
   return (
     <div className="space-y-4">
+      <div className="grid grid-cols-3 gap-2" aria-label="Expense type filter">
+        {([
+          ['regular', 'Regular'],
+          ['credit_card', 'Credit Card'],
+          ['all', 'All'],
+        ] as const).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => setExpenseTypeFilter(value)}
+            className={`min-h-[44px] rounded-xl border text-xs font-semibold ${expenseTypeFilter === value ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       {/* Active Filter Banner */}
       {(selectedDayFilter || selectedCategoryFilter) && (
         <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-slate-900 text-white rounded-xl shadow-xs text-xs">
@@ -410,6 +436,13 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
             )}
 
             <form onSubmit={handleSaveEdit} className="space-y-3.5">
+              <fieldset>
+                <legend className="mb-1.5 block text-xs font-semibold text-slate-700">Expense type</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => setEditExpenseType('regular')} className={`min-h-[44px] rounded-xl border text-sm font-semibold ${editExpenseType === 'regular' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200'}`}>Regular Expense</button>
+                  <button type="button" onClick={() => setEditExpenseType('credit_card')} className={`min-h-[44px] rounded-xl border text-sm font-semibold ${editExpenseType === 'credit_card' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200'}`}>Credit Card Bill</button>
+                </div>
+              </fieldset>
               {/* Item selection */}
               <div>
                 <label

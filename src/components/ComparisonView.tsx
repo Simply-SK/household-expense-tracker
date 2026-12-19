@@ -2,6 +2,7 @@ import { ArrowLeft, BarChart3 } from 'lucide-react';
 import type { Expense, Shop } from '../types.ts';
 import { formatINR } from '../utils/formatters.ts';
 import { Card, EmptyState } from './ui/index.ts';
+import { getExpenseType } from '../utils/expenseType.ts';
 
 interface ComparisonViewProps {
   currentMonthExpenses: Expense[];
@@ -28,11 +29,13 @@ export function ComparisonView({
   selectedMonthIndex,
   onBack,
 }: ComparisonViewProps) {
-  const currentTotal = currentMonthExpenses.reduce(
+  const regularCurrentMonthExpenses = currentMonthExpenses.filter((expense) => getExpenseType(expense, shops) === 'regular');
+  const regularPreviousMonthExpenses = previousMonthExpenses.filter((expense) => getExpenseType(expense, shops) === 'regular');
+  const currentTotal = regularCurrentMonthExpenses.reduce(
     (total, expense) => total + (Number(expense.cost) || 0),
     0
   );
-  const previousTotal = previousMonthExpenses.reduce(
+  const previousTotal = regularPreviousMonthExpenses.reduce(
     (total, expense) => total + (Number(expense.cost) || 0),
     0
   );
@@ -86,8 +89,8 @@ export function ComparisonView({
     });
   };
 
-  addExpenses(currentMonthExpenses, 'current');
-  addExpenses(previousMonthExpenses, 'previous');
+  addExpenses(regularCurrentMonthExpenses, 'current');
+  addExpenses(regularPreviousMonthExpenses, 'previous');
 
   const rows = [...shopComparisons.values()].sort(
     (a, b) =>
