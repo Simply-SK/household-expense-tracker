@@ -12,6 +12,8 @@ export interface Account {
 }
 
 export type ExpenseType = 'regular' | 'credit_card';
+export type FamilyRole = 'owner' | 'admin' | 'member';
+export type FamilyMemberStatus = 'active' | 'removed';
 
 export interface Session {
   accountId: string;
@@ -23,6 +25,7 @@ export interface UserProfile {
   uid: string;
   displayName: string;
   email: string;
+  activeFamilyId?: string;
   createdAt?: any;
 }
 
@@ -57,6 +60,7 @@ export interface Expense {
   date: string; // Purchase date (YYYY-MM-DD)
   shopId?: string; // Optional shop ID (undefined = General / Unassigned)
   expenseType?: ExpenseType;
+  familyId?: string;
   createdAt: any; // Firestore serverTimestamp or Date
 }
 
@@ -67,6 +71,7 @@ export interface CustomItem {
   suggestedUnit?: string;
   createdBy?: string;
   createdAt?: any;
+  familyId?: string;
 }
 
 export interface Shop {
@@ -74,4 +79,33 @@ export interface Shop {
   name: string;
   createdAt: any;
   createdBy?: string;
+  familyId?: string;
+}
+
+export interface Family {
+  id: string;
+  name: string;
+  inviteCode: string;
+  createdBy: string;
+  createdAt: any;
+  updatedAt?: any;
+  status?: 'active' | 'archived';
+}
+
+export interface FamilyMember {
+  uid: string;
+  familyId: string;
+  role: FamilyRole;
+  status: FamilyMemberStatus;
+  displayName?: string;
+  email?: string;
+  joinedAt: any;
+  updatedAt?: any;
+}
+
+export interface UserFamilyIndexEntry {
+  familyId: string;
+  name: string;
+  role: FamilyRole;
+  joinedAt?: any;
 }

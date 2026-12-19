@@ -11,6 +11,8 @@ import {
 } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 
+export const DEFAULT_FAMILY_ID = import.meta.env.VITE_DEFAULT_FAMILY_ID || 'qcHGgIhyQ49mHBeVDtBx';
+
 /**
  * Firebase Configuration Object.
  * Replace these placeholder strings with your actual Firebase Project credentials

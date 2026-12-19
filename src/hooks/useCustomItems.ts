@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { collection, onSnapshot, doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, onSnapshot, doc, setDoc, serverTimestamp, query, where } from 'firebase/firestore';
 import { db } from '../firebase.ts';
 import { DROPDOWN_CATEGORY_ORDER, FIXED_ITEMS, getCategoryDisplayName } from '../constants.ts';
 import { CategoryName } from '../types.ts';
@@ -33,7 +33,8 @@ export const groupItemsByCategory = (items: DropdownItem[]): DropdownItemGroup[]
 export const saveCustomItem = async (
     rawName: string,
     uid?: string,
-    category: CategoryName = 'Custom'
+    category: CategoryName = 'Custom',
+    familyId?: string
 ): Promise<void> => {
     const trimmed = rawName.trim();
     if (!trimmed || trimmed.toLowerCase() === 'other') return;
@@ -47,20 +48,24 @@ export const saveCustomItem = async (
             category,
             suggestedUnit: 'unit',
             createdBy: uid || null,
+            ...(familyId ? { familyId } : {}),
             createdAt: serverTimestamp(),
         },
         { merge: true }
     );
 };
 
-export const useCustomItems = () => {
+export const useCustomItems = (familyId?: string) => {
     const [customItems, setCustomItems] = useState<DropdownItem[]>([]);
     const [isLoading, setIsLoading] = useState<boolean>(true);
 
     useEffect(() => {
         // Real-time listener on 'custom_items' collection
+        const customItemsQuery = familyId
+            ? query(collection(db, 'custom_items'), where('familyId', '==', familyId))
+            : collection(db, 'custom_items');
         const unsubscribe = onSnapshot(
-            collection(db, 'custom_items'),
+            customItemsQuery,
             (snapshot) => {
                 const fetched: DropdownItem[] = snapshot.docs.map((d) => {
                     const data = d.data();
@@ -84,7 +89,7 @@ export const useCustomItems = () => {
         );
 
         return () => unsubscribe();
-    }, []);
+    }, [familyId]);
 
     // Separate default items from "Other"
     const defaultItems = FIXED_ITEMS.filter((i) => i.name !== 'Other');

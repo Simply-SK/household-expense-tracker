@@ -25,6 +25,21 @@ service cloud.firestore {
           || data.expenseType == 'credit_card');
     }
 
+    match /userFamilies/{uid}/families/{familyId} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    match /families/{familyId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+
+      match /members/{memberUid} {
+        allow read: if isSignedIn();
+        allow write: if false;
+      }
+    }
+
     // Default deny catch-all
     match /{document=**} {
       allow read, write: if false;

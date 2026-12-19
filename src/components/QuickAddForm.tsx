@@ -10,7 +10,7 @@ import { PlusCircle, AlertCircle, Store } from 'lucide-react';
 import { FIXED_ITEMS } from '../constants.ts';
 import { CategoryName, ExpenseType, Shop } from '../types.ts';
 import { getTodayDateString } from '../utils/formatters.ts';
-import { db, handleFirestoreError, OperationType } from '../firebase.ts';
+import { db, DEFAULT_FAMILY_ID, handleFirestoreError, OperationType } from '../firebase.ts';
 import { groupItemsByCategory, useCustomItems, saveCustomItem } from '../hooks/useCustomItems.ts';
 import { getCategoryForItem } from '../utils/aiCategorizer.ts';
 import { BUTTON_PRIMARY } from '../theme.ts';
@@ -22,6 +22,7 @@ interface QuickAddFormProps {
   fixedShopId?: string;
   fixedShopName?: string;
   shops: Shop[];
+  familyId?: string;
   onSuccessToast?: (msg: string) => void;
 }
 
@@ -31,10 +32,12 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
   fixedShopId,
   fixedShopName,
   shops = [],
+  familyId,
   onSuccessToast,
 }) => {
+  const resolvedFamilyId = familyId || DEFAULT_FAMILY_ID;
   // Call the hook at the top of QuickAddForm
-  const { combinedItems } = useCustomItems();
+  const { combinedItems } = useCustomItems(resolvedFamilyId);
   const groupedItems = groupItemsByCategory(combinedItems);
   const [itemKey, setItemKey] = useState<string>(FIXED_ITEMS[0].name);
   const [customItemName, setCustomItemName] = useState<string>('');
@@ -122,7 +125,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
 
       // If custom item was entered under "Other", save to 'custom_items' so it is remembered
       if (isOther && customItemName.trim()) {
-        await saveCustomItem(customItemName.trim(), currentUser.uid, category);
+        await saveCustomItem(customItemName.trim(), currentUser.uid, category, resolvedFamilyId);
       }
       // Save directly to Cloud Firestore 'expenses' collection
       await addDoc(collection(db, 'expenses'), {
@@ -138,6 +141,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
         date,
         shopId: effectiveShopId || null, // <-- NEW: Saves to shop
         expenseType,
+        familyId: resolvedFamilyId,
         createdAt: serverTimestamp(),
       });
 

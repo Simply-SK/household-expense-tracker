@@ -36,6 +36,7 @@ interface ShopDetailsProps {
     onResetToCurrentMonth: () => void;
     onBack: () => void;
     onToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
+    familyId: string;
 }
 
 export const ShopDetails: React.FC<ShopDetailsProps> = ({
@@ -53,6 +54,7 @@ export const ShopDetails: React.FC<ShopDetailsProps> = ({
     onResetToCurrentMonth,
     onBack,
     onToast,
+    familyId,
 }) => {
     const [selectedDayFilter, setSelectedDayFilter] = useState<string | null>(null);
     const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<CategoryName | null>(null);
@@ -164,6 +166,7 @@ export const ShopDetails: React.FC<ShopDetailsProps> = ({
             {/* Quick Add Form locked to this shopId */}
             <QuickAddForm
                 currentUser={currentUser}
+                familyId={familyId}
                 selectedDate={selectedDayFilter || todayStr}
                 fixedShopId={isGeneralView || !shop ? '' : shop.id}
                 fixedShopName={shopDisplayName}
@@ -206,6 +209,7 @@ export const ShopDetails: React.FC<ShopDetailsProps> = ({
                     <ExpenseList
                         expenses={shopExpenses}
                         currentUser={currentUser}
+                        familyId={familyId}
                         shops={allShops}
                         onToast={onToast}
                         selectedDayFilter={selectedDayFilter}

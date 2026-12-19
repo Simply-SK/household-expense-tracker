@@ -19,6 +19,7 @@ interface ExpenseListProps {
   expenses: Expense[];
   currentUser: User;
   shops?: Shop[]; // <-- NEW
+  familyId: string;
   onToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
   selectedDayFilter: string | null;
   onClearDayFilter: () => void;
@@ -31,6 +32,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
   expenses,
   currentUser,
   shops = [], // <-- NEW
+  familyId,
   onToast,
   selectedDayFilter,
   onClearDayFilter,
@@ -39,7 +41,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
   initialExpenseTypeFilter = 'regular',
 }) => {
   // State for confirm delete modal
-  const { combinedItems } = useCustomItems();
+  const { combinedItems } = useCustomItems(familyId);
   const groupedItems = groupItemsByCategory(combinedItems);
   const [expenseToDelete, setExpenseToDelete] = useState<Expense | null>(null);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
@@ -153,7 +155,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
     setIsUpdating(true);
     try {
       if (editItemKey === 'Other' && editCustomName.trim()) {
-        await saveCustomItem(editCustomName.trim(), currentUser.uid);
+        await saveCustomItem(editCustomName.trim(), currentUser.uid, category, familyId);
       }
       await updateDoc(doc(db, 'expenses', expenseToEdit.id), {
         itemName: finalItemName,
@@ -166,6 +168,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
         date: editDate,
         shopId: editShopId || null, // <-- NEW
         expenseType: editExpenseType,
+        familyId: expenseToEdit.familyId || familyId,
       });
 
       onToast(`Updated ${finalItemName} in real-time cloud!`, 'success');
