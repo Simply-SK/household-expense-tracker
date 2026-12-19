@@ -1,131 +1,71 @@
-# Household Expense Tracker (PWA with Real-Time Firebase Cloud Sync)
+# Household Expense Tracker (Expensio)
 
-A mobile-first Progressive Web App (PWA) for family household budgeting with real-time multi-device cloud synchronization powered by Google Firebase (v9+ Modular SDK) and Cloud Firestore.
+A mobile-first Progressive Web App (PWA) for family household expense tracking in Indian Rupees (₹). Multiple family members log in with their own Firebase accounts, log purchases with real-time cloud sync across devices, track spending across multiple shops, view daily totals on an interactive calendar, compare monthly spending, and chat with an AI assistant (Expensio) grounded in their own family data.
 
----
+## Features
 
-## 1. Firebase Project Setup Guide
+- **Multi-family support** — Create multiple families (household, friends group, etc.), join via an 8-character invite code, and switch between families. Data is isolated per family using Firestore Security Rules.
+- **Real-time cloud sync** — Expenses and shops sync instantly across devices via Firestore `onSnapshot` listeners.
+- **Regular vs Credit Card split** — Expenses have an explicit `expenseType` (`regular` | `credit_card`). Credit Card bills are shown in a separate compact card on Home and excluded from the regular monthly total, with backward-compatible fallback for legacy records.
+- **Shop selector in Quick Add** — Choose a shop explicitly when adding an expense, or leave it as "General / Unassigned". Inside a shop detail view, the shop is locked automatically.
+- **Dedicated views** — Clean Home summary, Shops & Stores grid, Categories breakdown, Month Comparison, Calendar with spend intensity, and a date-grouped Expense List.
+- **Owner-only edit/delete** — Only the user who created an expense can edit or delete it; other family members see a lock icon.
+- **Custom items** — Items typed under "Other" are remembered across the family via `custom_items`.
+- **AI assistant (Expensio)** — Answers questions using precomputed aggregates from the current family's monthly data (per-spender, per-shop, per-category, daily/weekly breakdowns) so responses are grounded and accurate.
+- **PWA** — Installable on Android and iOS with offline shell caching and an in-app install prompt.
+- **INR formatting** — Amounts formatted with `formatINR()` (e.g. ₹1,46,614.00) and tabular numerals.
 
-### Step 1: Create a Firebase Project
-1. Go to the [Firebase Console](https://console.firebase.google.com/).
-2. Click **Add project** (or select an existing project).
-3. Name your project (e.g., `family-expense-tracker`) and finish creation.
+## Tech Stack
 
-### Step 2: Enable Email/Password Authentication
-1. In the Firebase console sidebar, navigate to **Build > Authentication**.
-2. Click **Get Started** (if opening for the first time).
-3. Under the **Sign-in method** tab, click **Email/Password**.
-4. Enable the **Email/Password** toggle and click **Save**.
+| Layer | Technology |
+|---|---|
+| Frontend | React 19, TypeScript, Vite 8 |
+| Styling | Tailwind CSS v4 (`@tailwindcss/vite`) |
+| Icons | lucide-react |
+| Backend | Firebase Modular Web SDK (Auth + Cloud Firestore) |
+| AI | Google Gemini (`@google/genai`, `gemini-2.5-flash`) |
+| PWA | Web App Manifest + custom service worker |
+| Charts | Pure Tailwind progress bars (no charting library) |
 
-### Step 3: Create Cloud Firestore Database
-1. In the sidebar, navigate to **Build > Firestore Database**.
-2. Click **Create database**.
-3. Select your preferred Cloud Firestore location (e.g. `asia-south1`, `us-central1`, etc.).
-4. Start in **Production mode** (we will apply security rules in the next step).
+## Project Structure
 
-### Step 4: Apply Firestore Security Rules
-1. In the Firestore Database section, open the **Rules** tab.
-2. Replace the editor contents with the rules from `firestore.rules`:
-
-```javascript
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
-    }
-
-    function isValidExpense(data) {
-      return data.keys().hasAll(['uid', 'purchasedBy', 'itemName', 'category', 'quantity', 'cost', 'date'])
-        && data.uid is string
-        && data.purchasedBy is string && data.purchasedBy.size() <= 50
-        && data.itemName is string && data.itemName.size() <= 100
-        && data.category is string && data.category.size() <= 30
-        && data.quantity is number && data.quantity > 0
-        && data.cost is number && data.cost > 0
-        && data.date is string && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
-    }
-
-    match /{document=**} {
-      allow read, write: if false;
-    }
-
-    match /users/{userId} {
-      allow read: if isSignedIn();
-      allow create: if isOwner(userId)
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.displayName is string
-        && request.resource.data.displayName.size() <= 50;
-      allow update: if isOwner(userId)
-        && request.resource.data.uid == resource.data.uid;
-      allow delete: if false;
-    }
-
-    match /expenses/{expenseId} {
-      allow read: if isSignedIn();
-      
-      allow create: if isSignedIn()
-        && request.resource.data.uid == request.auth.uid
-        && isValidExpense(request.resource.data);
-
-      allow update: if isSignedIn()
-        && (resource.data.uid == request.auth.uid)
-        && request.resource.data.uid == resource.data.uid
-        && isValidExpense(request.resource.data);
-
-      allow delete: if isSignedIn()
-        && (resource.data.uid == request.auth.uid);
-    }
-  }
-}
-```
-3. Click **Publish**.
-
----
-
-## 2. Connecting Your Firebase Credentials
-
-1. In Firebase Console, click the **Gear icon (⚙️) > Project settings**.
-2. Scroll down to **Your apps**, click the **Web icon (</>)**, and register a web app.
-3. Copy the `firebaseConfig` object and update **`src/firebase.ts`** (or create a `.env` file):
-
-```typescript
-export const firebaseConfig = {
-  apiKey: "YOUR_ACTUAL_API_KEY",
-  authDomain: "your-project-id.firebaseapp.com",
-  projectId: "your-project-id",
-  storageBucket: "your-project-id.appspot.com",
-  messagingSenderId: "123456789012",
-  appId: "1:123456789012:web:abcdef1234567890"
-};
-```
-
----
-
-## 3. How Real-Time Family Sync Works
-
-- **Live Multi-Device Updates:** The app uses Cloud Firestore `onSnapshot`. When Dad logs Milk on his Android phone, it immediately appears on Mom's iPhone without refreshing.
-- **Persistent Mobile Login:** `browserLocalPersistence` keeps users signed in across app closures until they tap Logout.
-- **Display Name Mapping:** When family members sign up, their chosen name (e.g. "Dad", "Mom") is saved in the `users` collection and stamped on each purchase (`purchasedBy`).
-
----
-
-## 4. Installing the PWA on Mobile Devices
-
-The app includes a Web App Manifest (`manifest.json`), service worker (`sw.js`), and compliant touch icons.
-
-### On Android (Chrome / Edge / Samsung Internet):
-1. Open the app URL in Chrome.
-2. Tap the in-app **Install as Mobile App** banner (or Chrome menu `⋮ > Install app` / `Add to Home screen`).
-3. The app icon will be added to your home screen and open in standalone full-screen mode.
-
-### On iPhone & iPad (Safari):
-1. Open the app URL in **Safari**.
-2. Tap the **Share** button (box with an upward arrow) in the bottom toolbar.
-3. Scroll down and tap **Add to Home Screen**.
-4. Tap **Add** in the top right.
+```text
+/
+├── index.html
+├── firestore.rules
+├── package.json
+├── tsconfig.json
+├── vite.config.ts
+├── public/
+│   ├── manifest.json
+│   ├── sw.js
+│   └── icons...
+├── archive/                  # Unused legacy files from earlier iterations
+└── src/
+    ├── App.tsx
+    ├── firebase.ts
+    ├── types.ts
+    ├── theme.ts
+    ├── constants.ts
+    ├── hooks/
+    │   ├── useCustomItems.ts
+    │   └── usePWAInstall.ts
+    ├── utils/
+    │   ├── formatters.ts
+    │   ├── expenseType.ts
+    │   └── aiCategorizer.ts
+    └── components/
+        ├── AuthScreen.tsx
+        ├── FamilyView.tsx
+        ├── HomeView.tsx
+        ├── ShopsView.tsx
+        ├── CategoriesView.tsx
+        ├── ComparisonView.tsx
+        ├── CalendarView.tsx
+        ├── ExpenseList.tsx
+        ├── QuickAddForm.tsx
+        ├── ShopDetails.tsx
+        ├── ExpensioChat.tsx
+        ├── PWAInstallPrompt.tsx
+        ├── Toast.tsx
+        └── ui/
