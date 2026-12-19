@@ -18,7 +18,7 @@ export async function getCategoryForItem(itemName: string): Promise<CategoryName
 
   const ai = new GoogleGenAI({ apiKey });
   const response = await ai.models.generateContent({
-    model: 'gemini-3.5-flash-lite',
+    model: 'gemini-2.5-flash',
     contents: `${promptPrefix}\nItem: ${itemName}`,
   });
 
