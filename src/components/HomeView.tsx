@@ -23,6 +23,7 @@ interface HomeViewProps {
   currentMonthExpenses: Expense[];
   previousMonthExpenses: Expense[];
   shops: Shop[];
+  dataLoaded: boolean;
   onPrevMonth: () => void;
   onNextMonth: () => void;
   onLogout: () => void;
@@ -37,6 +38,7 @@ export function HomeView({
   currentMonthExpenses,
   previousMonthExpenses,
   shops,
+  dataLoaded,
   onPrevMonth,
   onNextMonth,
   onLogout,
@@ -135,6 +137,37 @@ export function HomeView({
         </div>
       </header>
 
+      {!dataLoaded ? (
+        <>
+          <Card className="p-6">
+            <div className="h-3 w-32 animate-pulse rounded bg-slate-200" />
+            <div className="mt-4 h-10 w-48 animate-pulse rounded bg-slate-200" />
+            <div className="mt-3 h-3 w-56 animate-pulse rounded bg-slate-200" />
+          </Card>
+          <Card className="p-4">
+            <div className="h-5 w-40 animate-pulse rounded bg-slate-200" />
+            <div className="mt-3 h-6 w-32 animate-pulse rounded bg-slate-200" />
+          </Card>
+          <div className="grid grid-cols-2 gap-3">
+            <Card className="min-h-[110px] p-4">
+              <div className="h-5 w-5 animate-pulse rounded bg-slate-200" />
+              <div className="mt-8 h-4 w-16 animate-pulse rounded bg-slate-200" />
+              <div className="mt-2 h-3 w-20 animate-pulse rounded bg-slate-200" />
+            </Card>
+            <Card className="min-h-[110px] p-4">
+              <div className="h-5 w-5 animate-pulse rounded bg-slate-200" />
+              <div className="mt-8 h-4 w-20 animate-pulse rounded bg-slate-200" />
+              <div className="mt-2 h-3 w-16 animate-pulse rounded bg-slate-200" />
+            </Card>
+          </div>
+          <Card className="space-y-3 p-4">
+            <div className="h-4 w-36 animate-pulse rounded bg-slate-200" />
+            <div className="h-2 w-full animate-pulse rounded-full bg-slate-200" />
+            <div className="h-2 w-3/4 animate-pulse rounded-full bg-slate-200" />
+          </Card>
+        </>
+      ) : (
+        <>
       <Card className="p-6">
         <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
           Total spent this month
@@ -253,6 +286,8 @@ export function HomeView({
           </button>
         </div>
       </Card>
+        </>
+      )}
     </div>
   );
 }

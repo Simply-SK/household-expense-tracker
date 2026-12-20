@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import {
   addDoc,
@@ -56,12 +56,17 @@ interface FamilyIndexEntry {
   joinedAt?: any;
 }
 
+const hasNonEmptyFamilyId = (familyId: unknown): familyId is string =>
+  typeof familyId === 'string' && familyId.trim().length > 0;
+
 export default function App() {
   // Firebase Auth State
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [activeFamilyId, setActiveFamilyId] = useState<string | null>(null);
+  const [familyReady, setFamilyReady] = useState<boolean>(false);
+  const [dataLoaded, setDataLoaded] = useState<boolean>(false);
   const [userFamilies, setUserFamilies] = useState<FamilyIndexEntry[]>([]);
   const [familiesLoaded, setFamiliesLoaded] = useState<boolean>(false);
   const [familiesLoading, setFamiliesLoading] = useState<boolean>(false);
@@ -91,11 +96,28 @@ export default function App() {
   const [isChatOpen, setIsChatOpen] = useState<boolean>(false);
   const [shops, setShops] = useState<Shop[]>([]);
   const [activeShopId, setActiveShopId] = useState<string | null>(null);
+  const activeFamilyIdRef = useRef<string | null>(activeFamilyId);
+  activeFamilyIdRef.current = activeFamilyId;
+  const initialSnapshotsRef = useRef<{ familyId: string | null; expenses: boolean; shops: boolean }>({
+    familyId: null,
+    expenses: false,
+    shops: false,
+  });
+
+  useEffect(() => {
+    setDataLoaded(false);
+    initialSnapshotsRef.current = {
+      familyId: activeFamilyId,
+      expenses: false,
+      shops: false,
+    };
+  }, [activeFamilyId, currentUser?.uid]);
 
   // 1. Firebase Auth listener with persistent login
   useEffect(() => {
     const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
       setCurrentUser(user);
+      setFamilyReady(false);
       if (user) {
         try {
           const userDoc = await getDoc(doc(db, 'users', user.uid));
@@ -129,6 +151,8 @@ export default function App() {
           setActiveFamilyId(null);
         }
       } else {
+        setFamilyReady(false);
+        setDataLoaded(false);
         setUserProfile(null);
         setExpenses([]);
         setShops([]);
@@ -181,16 +205,16 @@ export default function App() {
             setFamiliesLoaded(true);
             setFamiliesLoading(false);
             setFamilyResolutionStatus('resolved');
+            setFamilyReady(hasNonEmptyFamilyId(fallbackFamilyId));
             return;
           }
         }
         setUserFamilies([]);
         setActiveFamilyId(null);
-        setExpenses([]);
-        setShops([]);
         setFamiliesLoaded(true);
         setFamiliesLoading(false);
         setFamilyResolutionStatus('resolved');
+        setFamilyReady(false);
       } catch (error) {
         console.warn('Family fallback resolution failed:', error);
         setUserFamilies([]);
@@ -198,6 +222,7 @@ export default function App() {
         setFamiliesLoaded(true);
         setFamiliesLoading(false);
         setFamilyResolutionStatus('resolved');
+        setFamilyReady(false);
       }
     };
 
@@ -246,20 +271,22 @@ export default function App() {
         for (const familyId of candidates) {
           const memberDoc = await getDoc(doc(db, 'families', familyId, 'members', currentUser.uid));
           if (memberDoc.exists() && memberDoc.data()?.status === 'active') {
-            setExpenses([]);
-            setShops([]);
+            if (activeFamilyIdRef.current && activeFamilyIdRef.current !== familyId) {
+              setExpenses([]);
+              setShops([]);
+            }
             setActiveFamilyId(familyId);
             if (familyId !== activeFamilyId) {
               await setDoc(doc(db, 'users', currentUser.uid), { activeFamilyId: familyId }, { merge: true });
             }
             setFamilyResolutionStatus('resolved');
+            setFamilyReady(hasNonEmptyFamilyId(familyId));
             return;
           }
         }
         setActiveFamilyId(null);
-        setExpenses([]);
-        setShops([]);
         setFamilyResolutionStatus('resolved');
+        setFamilyReady(false);
       })();
       return;
     }
@@ -281,37 +308,53 @@ export default function App() {
             await setDoc(doc(db, 'users', currentUser.uid), { activeFamilyId: familyId }, { merge: true });
             setActiveFamilyId(familyId);
             setFamilyResolutionStatus('resolved');
+            setFamilyReady(hasNonEmptyFamilyId(familyId));
           } else {
             setActiveFamilyId(null);
-            setExpenses([]);
-            setShops([]);
             setFamilyResolutionStatus('resolved');
+            setFamilyReady(false);
           }
         })
         .catch(() => {
           setActiveFamilyId(null);
-          setExpenses([]);
-          setShops([]);
           setFamilyResolutionStatus('resolved');
+          setFamilyReady(false);
         });
     } else {
       setActiveFamilyId(null);
-      setExpenses([]);
-      setShops([]);
       setFamilyResolutionStatus('resolved');
+      setFamilyReady(false);
     }
   }, [currentUser, familiesLoaded, userFamilies, userProfile]);
 
   // 2. Real-Time Cloud Sync using Firestore onSnapshot
   useEffect(() => {
-    if (!currentUser || !activeFamilyId) return;
+    if (!currentUser || !activeFamilyId || !familyReady) return;
 
+    const famId = activeFamilyId;
+    let cancelled = false;
+    setDataLoaded(false);
+    initialSnapshotsRef.current = { familyId: famId, expenses: false, shops: false };
     setSyncError(null);
+
+    const reportSyncError = (error: any, resource: string) => {
+      if (cancelled) return;
+      console.error(`Firestore ${resource} real-time sync failed:`, error);
+      setSyncError(
+        error.code === 'permission-denied' || error.message?.includes('Missing or insufficient permissions')
+          ? 'Access denied by Firestore security rules. Please ensure rules are published.'
+          : 'Cloud sync error: ' + error.message
+      );
+      try {
+        handleFirestoreError(error, OperationType.LIST, resource);
+      } catch (_) { }
+    };
 
     // Listen to expenses for the active family
     const unsubscribeExpenses = onSnapshot(
-      query(collection(db, 'expenses'), where('familyId', '==', activeFamilyId)),
+      query(collection(db, 'expenses'), where('familyId', '==', famId)),
       (snapshot) => {
+        if (cancelled || activeFamilyIdRef.current !== famId) return;
         const loaded: Expense[] = [];
         snapshot.forEach((d) => {
           const data = d.data();
@@ -330,51 +373,56 @@ export default function App() {
             expenseType: data.expenseType === 'regular' || data.expenseType === 'credit_card'
               ? data.expenseType
               : undefined,
-            familyId: data.familyId || activeFamilyId,
+            familyId: data.familyId || famId,
             date: data.date || getTodayDateString(),
             createdAt: data.createdAt,
           });
         });
         setExpenses(loaded);
+        if (activeFamilyIdRef.current === famId) {
+          initialSnapshotsRef.current.expenses = true;
+          if (initialSnapshotsRef.current.familyId === famId && initialSnapshotsRef.current.shops) {
+            setDataLoaded(true);
+          }
+        }
       },
-      (error) => {
-        console.error('Firestore real-time sync failed:', error);
-        setSyncError(
-          error.message?.includes('Missing or insufficient permissions')
-            ? 'Access denied by Firestore security rules. Please ensure rules are published.'
-            : 'Cloud sync error: ' + error.message
-        );
-        try {
-          handleFirestoreError(error, OperationType.LIST, 'expenses');
-        } catch (_) { }
-      }
+      (error) => reportSyncError(error, 'expenses')
     );
 
     // Listen to shops for the active family
     const unsubscribeShops = onSnapshot(
-      query(collection(db, 'shops'), where('familyId', '==', activeFamilyId)),
+      query(collection(db, 'shops'), where('familyId', '==', famId)),
       (snapshot) => {
-      const loadedShops: Shop[] = [];
-      snapshot.forEach((d) => {
-        const data = d.data();
-        loadedShops.push({
-          id: d.id,
-          name: data.name || 'Unnamed Shop',
-          createdAt: data.createdAt,
-          createdBy: data.createdBy,
-          familyId: data.familyId || activeFamilyId,
+        if (cancelled || activeFamilyIdRef.current !== famId) return;
+        const loadedShops: Shop[] = [];
+        snapshot.forEach((d) => {
+          const data = d.data();
+          loadedShops.push({
+            id: d.id,
+            name: data.name || 'Unnamed Shop',
+            createdAt: data.createdAt,
+            createdBy: data.createdBy,
+            familyId: data.familyId || famId,
+          });
         });
-      });
-      loadedShops.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
-      setShops(loadedShops);
-      }
+        loadedShops.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+        setShops(loadedShops);
+        if (activeFamilyIdRef.current === famId) {
+          initialSnapshotsRef.current.shops = true;
+          if (initialSnapshotsRef.current.familyId === famId && initialSnapshotsRef.current.expenses) {
+            setDataLoaded(true);
+          }
+        }
+      },
+      (error) => reportSyncError(error, 'shops')
     );
 
     return () => {
+      cancelled = true;
       unsubscribeExpenses();
       unsubscribeShops();
     };
-  }, [currentUser, activeFamilyId]);
+  }, [currentUser, activeFamilyId, familyReady]);
 
   // 3. Automatic Midnight Rollover & Date Tracking
   useEffect(() => {
@@ -523,14 +571,20 @@ export default function App() {
     });
   };
 
-  // Auth Loading Screen
-  if (authLoading) {
+  const hasResolvedZeroFamilies =
+    !!currentUser &&
+    familiesLoaded &&
+    !familiesLoading &&
+    familyResolutionStatus === 'resolved' &&
+    userFamilies.length === 0 &&
+    !activeFamilyId;
+
+  // Keep authenticated content hidden until its active family is resolved.
+  if (authLoading || (currentUser && !familyReady && !hasResolvedZeroFamilies)) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 text-slate-600 p-4">
-        <div className="w-12 h-12 rounded-2xl bg-slate-900 text-white flex items-center justify-center mb-3 shadow-md animate-pulse">
-          <WalletCards className="w-6 h-6" />
-        </div>
-        <p className="text-sm font-semibold text-slate-800">Connecting to Family Cloud...</p>
+      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 text-slate-600 p-4" role="status">
+        <div className="w-12 h-12 rounded-full border-4 border-slate-200 border-t-slate-900 animate-spin mb-3" />
+        <p className="text-sm font-semibold text-slate-800">Loading family data...</p>
       </div>
     );
   }
@@ -706,7 +760,23 @@ export default function App() {
       </header>
 
       <main className={activeShopId === null && mobileTab === 'home' ? '' : 'max-w-6xl mx-auto px-3.5 sm:px-6 pt-4 space-y-5'}>
-        {activeShopId !== null ? (
+        {syncError && (
+          <div role="alert" className="mx-4 mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+            <AlertTriangle aria-hidden="true" className="mr-2 inline h-4 w-4 text-rose-600" strokeWidth={2} />
+            {syncError}
+          </div>
+        )}
+        {!dataLoaded && (
+          activeShopId !== null ||
+          (mobileTab === 'home' && homeSubPage !== 'home') ||
+          mobileTab === 'calendar' ||
+          mobileTab === 'list' ||
+          mobileTab === 'add'
+        ) ? (
+          <div className="mx-auto max-w-3xl px-4 py-10 pb-28 text-center text-sm text-slate-500" role="status">
+            Loading...
+          </div>
+        ) : activeShopId !== null ? (
           <ShopDetails
             shop={activeShop}
             isGeneralView={isGeneralShop}
@@ -786,6 +856,7 @@ export default function App() {
             currentMonthExpenses={currentMonthExpenses}
             previousMonthExpenses={previousMonthExpenses}
             shops={shops}
+            dataLoaded={dataLoaded}
             onPrevMonth={handlePrevMonth}
             onNextMonth={handleNextMonth}
             onLogout={handleLogout}
